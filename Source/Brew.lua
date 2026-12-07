@@ -294,6 +294,28 @@ local function RowCanPrematureLoad(row)
     return row.seedBufferShort ~= true
 end
 
+--- A real potion watch that is not stocked yet. Practice brewing must wait.
+local function WatchStillNeedsPotions(row)
+    if type(row) ~= "table" then
+        return false
+    end
+    if row.skillUp == true or row.kind == "plant" or row.isPlantWatch == true then
+        return false
+    end
+    local key = row.potionKey or row.potionRecipeKey or row.id
+    if key == nil or tostring(key) == "" then
+        return false
+    end
+    local needs = RowNeedsMorePotions(row)
+    if needs == false then
+        return false
+    end
+    if needs == true then
+        return true
+    end
+    return (tonumber(row.potionDeficit) or 0) > 0
+end
+
 local function CompareReadyWatch(a, b)
     local da = tonumber(a.potionDeficit) or 0
     local db = tonumber(b.potionDeficit) or 0
@@ -1289,6 +1311,13 @@ function Brew.PickReadyWatch()
         end
         if best ~= nil then
             return best
+        end
+        -- A watch that is still short owns the brew. The practice board has
+        -- no extender and stabilizes with resin, which is not that recipe.
+        for i = 1, #rows do
+            if WatchStillNeedsPotions(rows[i]) then
+                return nil
+            end
         end
     end
     -- Idle SkillUp Apo: invent a stable board from surplus mats.
