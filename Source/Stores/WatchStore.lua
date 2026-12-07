@@ -93,6 +93,36 @@ function Watch.GetWatches()
     return CopyWatchMap(LiveWatches())
 end
 
+--- Uncopied maps for list paint, the planner, and other read-only hot paths.
+function Watch.ReadWatches()
+    return LiveWatches()
+end
+
+function Watch.ReadPlantWatches()
+    return LivePlantWatches()
+end
+
+function Watch.ReadWatch(recipeKey)
+    local watch = select(1, Watch.ResolveWatchEntry(recipeKey))
+    if type(watch) == "table" then
+        return watch
+    end
+    return nil
+end
+
+function Watch.ReadPlantWatch(plantKey)
+    local watches = LivePlantWatches()
+    if type(watches) ~= "table" then
+        return nil
+    end
+    local key = tostring(plantKey or "")
+    local watch = watches[key]
+    if type(watch) == "table" then
+        return watch
+    end
+    return nil
+end
+
 local function DefaultWatch()
     return { enabled = false, targetStock = 40, autoGrow = false, priorityTier = nil }
 end
@@ -227,7 +257,7 @@ end
 
 --- Count watches with enabled==true (Clear watches / footer / priority N).
 function Watch.CountEnabled()
-    local watches = Watch.GetWatches()
+    local watches = LiveWatches()
     local n = 0
     if type(watches) ~= "table" then
         return 0
@@ -242,7 +272,7 @@ end
 
 local function MaxPriorityTier(excludeKey)
     excludeKey = excludeKey and tostring(excludeKey) or nil
-    local watches = Watch.GetWatches()
+    local watches = LiveWatches()
     local maxTier = 0
     if type(watches) ~= "table" then
         return 0
@@ -264,7 +294,7 @@ function Watch.NextPriorityTier(excludeKey)
 end
 
 function Watch.GetPriorityTier(recipeKey)
-    local watch = Watch.GetWatch(recipeKey)
+    local watch = select(1, Watch.ResolveWatchEntry(recipeKey))
     local n = Watch.CountEnabled()
     if n < 1 then
         n = 1
@@ -877,7 +907,7 @@ function Watch.HasAnyAutoGrow()
     if Caps and Caps.CanAutoGrow and Caps.CanAutoGrow() ~= true then
         return false
     end
-    local watches = Watch.GetWatches()
+    local watches = LiveWatches()
     if type(watches) == "table" then
         for _, watch in pairs(watches) do
             if type(watch) == "table" and watch.enabled == true and watch.autoGrow == true then
@@ -1148,8 +1178,32 @@ function Watch.SetPlantAutoGrow(plantKey, enabled)
     return watch
 end
 
+--- Drop one saved plant watch. Returns true when a row was removed.
+function Watch.RemovePlantWatch(plantKey)
+    plantKey = tostring(plantKey or "")
+    if plantKey == "" then
+        return false
+    end
+    if string.sub(plantKey, 1, 6) ~= "plant:" then
+        local uid = tonumber(plantKey) or 0
+        if uid > 0 then
+            plantKey = Watch.PlantKeyFromUid(uid)
+        end
+    end
+    if plantKey == "" then
+        return false
+    end
+    local watches = LivePlantWatches()
+    if type(watches) ~= "table" or watches[plantKey] == nil then
+        return false
+    end
+    watches[plantKey] = nil
+    Watch.BumpGen()
+    return true
+end
+
 function Watch.CountEnabledPlantWatches()
-    local watches = Watch.GetPlantWatches()
+    local watches = LivePlantWatches()
     local n = 0
     if type(watches) ~= "table" then
         return 0
@@ -1164,7 +1218,7 @@ end
 
 --- True when every enabled potion watch has have >= targetStock.
 function Watch.AllEnabledPotionWatchesStocked()
-    local watches = Watch.GetWatches()
+    local watches = LiveWatches()
     if type(watches) ~= "table" then
         return true
     end
@@ -1233,7 +1287,7 @@ function Watch.ShouldAutoGrowPlant(plantKey)
     if Watch.IsAutoGrowEnabled() ~= true then
         return false
     end
-    local watch = Watch.GetPlantWatch(plantKey)
+    local watch = Watch.ReadPlantWatch(plantKey)
     return type(watch) == "table" and watch.enabled == true and watch.autoGrow ~= false
 end
 
@@ -1269,7 +1323,7 @@ function Watch.CollectShortEnabledWatches()
     local RS = StockPiler.RecipeSpec
     local Catalog = StockPiler.Catalog
     local Inv = StockPiler.Inventory
-    local watches = Watch.GetWatches()
+    local watches = LiveWatches()
     if type(watches) == "table" then
         for key, watch in pairs(watches) do
             if type(watch) == "table" and watch.enabled == true then
@@ -1303,7 +1357,7 @@ function Watch.CollectShortEnabledWatches()
         end
     end
 
-    local plants = Watch.GetPlantWatches and Watch.GetPlantWatches() or nil
+    local plants = LivePlantWatches()
     if type(plants) == "table" then
         for plantKey, watch in pairs(plants) do
             if type(watch) == "table" and watch.enabled == true then

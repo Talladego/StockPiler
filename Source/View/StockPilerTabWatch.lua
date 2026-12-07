@@ -807,7 +807,7 @@ local function AfterTargetChipChanged(data, potionKey, oldTarget, newTarget)
 end
 
 local function HasEnabledWatch()
-    local watches = StockPiler.Watch and StockPiler.Watch.GetWatches and StockPiler.Watch.GetWatches()
+    local watches = StockPiler.Watch and ((StockPiler.Watch.ReadWatches or StockPiler.Watch.GetWatches) and (StockPiler.Watch.ReadWatches or StockPiler.Watch.GetWatches)())
     if type(watches) == "table" then
         for _, w in pairs(watches) do
             if type(w) == "table" and w.enabled == true then
@@ -1632,8 +1632,8 @@ local function BuildOptimisticPotionWatchRow(potionKey)
     if outputUid <= 0 then
         outputUid = tonumber(string.match(potionKey, "^uid:(%d+)")) or 0
     end
-    local watch = StockPiler.Watch and StockPiler.Watch.GetWatch
-        and StockPiler.Watch.GetWatch(potionKey) or nil
+    local watchFn = StockPiler.Watch and (StockPiler.Watch.ReadWatch or StockPiler.Watch.GetWatch)
+    local watch = watchFn and watchFn(potionKey) or nil
     local have = 0
     if StockPiler.Catalog and StockPiler.Catalog.PotionHaveCombined and type(potion) == "table" then
         have = tonumber(StockPiler.Catalog.PotionHaveCombined(potion)) or 0
@@ -1690,7 +1690,8 @@ local function BuildOptimisticPlantWatchRow(plantKey)
     if plantUid <= 0 then
         plantUid = tonumber(string.match(plantKey, "^plant:(%d+)")) or 0
     end
-    local watch = Watch and Watch.GetPlantWatch and Watch.GetPlantWatch(plantKey) or nil
+    local watchFn = Watch and (Watch.ReadPlantWatch or Watch.GetPlantWatch)
+    local watch = watchFn and watchFn(plantKey) or nil
     local have = 0
     if StockPiler.Inventory and StockPiler.Inventory.CountByUid and plantUid > 0 then
         have = tonumber(StockPiler.Inventory.CountByUid(plantUid)) or 0
@@ -2113,7 +2114,7 @@ local function AppendMissingEnabledWatches()
         end
         return false
     end
-    local plants = Watch.GetPlantWatches and Watch.GetPlantWatches()
+    local plants = ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)())
     if type(plants) == "table" then
         for key, watch in pairs(plants) do
             if type(watch) == "table" and watch.enabled == true and hasPlant(key) ~= true then
@@ -2125,7 +2126,7 @@ local function AppendMissingEnabledWatches()
             end
         end
     end
-    local potions = Watch.GetWatches and Watch.GetWatches()
+    local potions = ((Watch.ReadWatches or Watch.GetWatches) and (Watch.ReadWatches or Watch.GetWatches)())
     if type(potions) == "table" then
         for key, watch in pairs(potions) do
             if type(watch) == "table" and watch.enabled == true and hasPotion(key) ~= true then

@@ -70,7 +70,7 @@ end
 --- skipped. A watch owned by an upgrade climb counts as stocked.
 function SE.PlantWatchesStocked()
     local Watch = StockPiler.Watch
-    local plantWatches = Watch and Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+    local plantWatches = Watch and ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)()) or {}
     if type(plantWatches) ~= "table" then
         return true
     end

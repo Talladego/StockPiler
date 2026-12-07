@@ -896,12 +896,9 @@ function Catalog.ForgetPlant(plantUid)
     end
     local plantKey = StockPiler.Watch and StockPiler.Watch.PlantKeyFromUid
         and StockPiler.Watch.PlantKeyFromUid(plantUid) or ("plant:" .. tostring(plantUid))
-    local pw = StockPiler.Watch and StockPiler.Watch.GetPlantWatches and StockPiler.Watch.GetPlantWatches()
-    if type(pw) == "table" and pw[plantKey] ~= nil then
-        pw[plantKey] = nil
-        if StockPiler.Watch.BumpGen then
-            StockPiler.Watch.BumpGen()
-        end
+    if StockPiler.Watch and StockPiler.Watch.RemovePlantWatch
+        and StockPiler.Watch.RemovePlantWatch(plantKey) == true
+    then
         removed = true
     end
     if removed and Know and Know.Touch then

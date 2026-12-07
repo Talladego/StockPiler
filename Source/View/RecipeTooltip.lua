@@ -103,14 +103,18 @@ local function InstallClearTooltipHook()
         if clearMax > stockRows then
             Tooltips.NUM_ROWS = clearMax
         end
-        local r = { RecipeTooltip._origClearTooltip(...) }
+        local results = { pcall(RecipeTooltip._origClearTooltip, ...) }
         if clearMax > stockRows then
             -- Belt: stock clear can miss rows if NUM_ROWS raced; wipe by name.
+            -- Restore even when the stock clear throws.
             WipePrivateRowLabels(stockRows + 1, clearMax)
             Tooltips.NUM_ROWS = stockRows
         end
         RecipeTooltip._raisedRows = nil
-        return unpack(r)
+        if results[1] ~= true then
+            error(results[2], 0)
+        end
+        return unpack(results, 2)
     end
     RecipeTooltip._clearWrapper = wrapper
     Tooltips.ClearTooltip = wrapper
