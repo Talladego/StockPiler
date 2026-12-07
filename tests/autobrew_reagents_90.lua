@@ -479,28 +479,54 @@ StockPiler.PlanSnapshot = {
 local after = Brew.PickReadyWatch()
 eq(after, practice, "practice brewing still runs once the watch is stocked")
 
--- Same fingerprint as Majestic Goldweed, smaller stack, non-recipe twin.
--- Old ranking spends the non-growable / smaller twin first. The recipe uid wins.
-slots[13] = bagItem(RESIN, "Pristine Arboreal Resin", CIT.GOLDWEED, {
+-- #103 expected the recipe uid to beat a same-bonus resin item. Parsing a
+-- resin name rewrites it to a different product (stabilizer slot, no
+-- multiplier), so it never competes with Goldweed. The same-fingerprint
+-- case is Brutal Zoic Gore, and 1.1.4 spends that non-growable stack first.
+-- Brutal Zoic Gore fingerprints the same as Goldweed. Butcher stock goes first
+-- even when the recipe exemplar is the plant and the plant stack is smaller.
+local GORE = 3030238
+slots[14] = bagItem(GORE, "Brutal Zoic Gore", CIT.GOLDWEED, {
     [B.STABILITY] = 10,
     [B.MULTIPLIER] = 1,
-}, 1)
-local twinStab, twinExt
+}, 8)
+slots[11].stackCount = 1
+local goreStab
 if type(job) == "table" and type(job.slots) == "table" then
     for i = 1, #job.slots do
         local step = job.slots[i]
-        if type(step) == "table" and tostring(step.role) == "stabilizer" and not twinStab then
-            twinStab = chosen(step)
-        elseif type(step) == "table" and tostring(step.role) == "extender" and not twinExt then
-            twinExt = chosen(step)
+        if type(step) == "table" and tostring(step.role) == "stabilizer" then
+            goreStab = chosen(step)
+            break
         end
     end
 end
-eq(twinStab, GOLD,
-    "fingerprint twin loses to the recipe stabilizer (Goldweed, not resin)")
-eq(twinExt, GOB,
-    "extender stays Gobswort when a stabilizer twin is also in the bag")
-slots[13] = nil
+eq(goreStab, GORE, "butcher stabilizer Brutal Zoic Gore is used before Majestic Goldweed")
+slots[14] = nil
+slots[11].stackCount = 4
+
+-- No catalogued butcher extender twin of Gobswort. The classifier's butcher
+-- signal (name) with Gobswort's bonuses is the same non-growable path.
+local BUTCHER_EXT = 3030991
+slots[15] = bagItem(BUTCHER_EXT, "Zoic Gore Extract", CIT.EXTENDER, {
+    [B.DURATION] = 16,
+    [B.SPECIAL_CHANCE] = 1,
+}, 8)
+slots[12].stackCount = 1
+local goreExt
+if type(job) == "table" and type(job.slots) == "table" then
+    for i = 1, #job.slots do
+        local step = job.slots[i]
+        if type(step) == "table" and tostring(step.role) == "extender" then
+            goreExt = chosen(step)
+            break
+        end
+    end
+end
+eq(goreExt, BUTCHER_EXT,
+    "a non-growable extender look-alike is used before Taut Gobswort")
+slots[15] = nil
+slots[12].stackCount = 4
 
 local slotCalls = {}
 local prevAllowed = StockPiler.ApothecaryAdapter.ItemIsAllowedInSlot

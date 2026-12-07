@@ -253,10 +253,8 @@ local want = slots[1].spec
 local bagSlot, _, _, matched = Brew.FindCraftingBagItemBySpec(want, tonumber(slots[1].uid), nil)
 StockPiler.MaterialSpec.ProductMatches = origMatch
 SM.IsGrowableSpec = origGrow
--- Capture stored the cultivable twin as the recipe exemplar. That uid wins
--- over the non-growable butcher stack that fingerprints the same.
-eq(bagSlot, PLANT_SLOT, "AutoBrew spends the captured cultivable exemplar")
-eq(matched, PLANT, "the chosen stack is the recipe exemplar, not the butcher twin")
+eq(bagSlot, BUTCHER_SLOT, "AutoBrew spends the butcher stack before the cultivable plant")
+eq(matched, BUTCHER, "the chosen stack is the butcher exemplar")
 
 Perf.SetEnabled(false)
 Perf.ResetReasonTally()
