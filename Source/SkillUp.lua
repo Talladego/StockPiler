@@ -4000,10 +4000,12 @@ local function ApoResinRefineUses(plantUid, seedUid, spec, bagCount, keepOne)
         return 0, 0
     end
     local surplus = SkillUp.PlantBrewSurplus(plantUid, seedUid, bagCount)
-    if keepOne == true and surplus > 1 then
+    -- keepOne leaves a plant for the brew. surplus == 1 used to refine that last plant.
+    -- The leftover path passes keepOne false, so a spare plant can still become resin.
+    if keepOne == true and surplus <= 1 then
+        return 0, surplus
+    elseif keepOne == true then
         surplus = surplus - 1
-    elseif keepOne == true and surplus < 1 then
-        return 0, 0
     elseif surplus < 1 then
         return 0, 0
     end

@@ -1070,13 +1070,30 @@ function SM.ResolveSeedUidForPlant(plantUid, plantSpec)
         cache = {}
         SM._resolveSeedByPlant = cache
     end
-    local hit = cache[plantUid]
+    -- 0 skillReq is unknown, not a real rung, so it must not share a cache slot
+    -- with a later call that names the plant's requirement.
+    local specReq = 0
+    if type(plantSpec) == "table" then
+        local function positiveReq(value)
+            value = tonumber(value)
+            if value ~= nil and value > 0 then
+                return value
+            end
+            return nil
+        end
+        specReq = positiveReq(plantSpec.skillLevel)
+            or positiveReq(plantSpec.skillReq)
+            or positiveReq(plantSpec.craftingSkillRequirement)
+            or 0
+    end
+    local cacheKey = tostring(plantUid) .. ":" .. tostring(specReq)
+    local hit = cache[cacheKey]
     if hit ~= nil then
         return hit
     end
     local function remember(uid)
         uid = tonumber(uid) or 0
-        cache[plantUid] = uid
+        cache[cacheKey] = uid
         return uid
     end
     local plantReq = 0
@@ -3001,8 +3018,13 @@ function SM.ItemLooksLikeRefinablePlant(itemData)
     if string.find(n, "goldweed", 1, true) or string.find(n, "gobswort", 1, true) then
         return true
     end
+    -- cult 0 plus any crafting bonus also matches vendor goods. Only a plant role
+    -- still counts here; named plants returned above.
     local cult = tonumber(itemData.cultivationType) or 0
-    return cult == 0 and type(itemData.craftingBonus) == "table"
+    if role == "main" or role == "plant" or role == "extender" or role == "stabilizer" then
+        return cult == 0 and type(itemData.craftingBonus) == "table"
+    end
+    return false
 end
 
 ----------------------------------------------------------------
@@ -3382,7 +3404,15 @@ end
 function SM.BuildAllFamilyLadders()
     local Know = StockPiler.Knowledge
     local gen = Know and Know.GetGen and Know.GetGen() or 0
-    if type(SM._familyLadderCache) == "table" and SM._familyLadderCacheGen == gen then
+    local snapInv = StockPiler.Inventory
+    local snap = snapInv and snapInv.GetSnapGen and tonumber(snapInv.GetSnapGen()) or 0
+    local vendorGen = 0
+    local VA = StockPiler.VendorAdapter
+    if VA ~= nil then
+        vendorGen = tonumber(VA._matchIndexGen) or 0
+    end
+    local cacheKey = tostring(gen) .. ":" .. tostring(snap) .. ":" .. tostring(vendorGen)
+    if type(SM._familyLadderCache) == "table" and SM._familyLadderCacheKey == cacheKey then
         return SM._familyLadderCache
     end
     local families = {}
@@ -3533,6 +3563,7 @@ function SM.BuildAllFamilyLadders()
     HealFamilyRungSeeds(families)
     SM._familyLadderCache = families
     SM._familyLadderCacheGen = gen
+    SM._familyLadderCacheKey = cacheKey
     return families
 end
 
@@ -3657,6 +3688,7 @@ function SM.GetGenusLadder(genus)
         end
     end
     if type(merged) ~= "table" then
+        cache[key] = false
         return nil
     end
     SortRungs(merged.rungs)

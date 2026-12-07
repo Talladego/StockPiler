@@ -3148,10 +3148,13 @@ function RS.ImportSharedRecipe(uid, slots, meta)
         }
         row = recipes[rk]
     else
-        -- Same fingerprint: always refresh exemplars from the link (uids/names).
-        -- Old code skipped this when the row existed, so a prior twin recipe kept
-        -- wrong mains (e.g. Spumepetal) under Willpower / Discipline imports.
-        row.slots = slots
+        -- Same fingerprint: refresh exemplars from the link only before a brew.
+        -- A potion the player already brewed keeps its slots. The import is linked
+        -- as another recipe key below, the same as any other alternative.
+        local brewed = (tonumber(row.brewSuccesses) or 0) > 0
+        if not brewed then
+            row.slots = slots
+        end
         if (tonumber(row.outputUid) or 0) <= 0 then
             row.outputUid = uid
         end
@@ -3967,8 +3970,9 @@ local function MergeRecipeStats(dest, recipe)
                             + (tonumber(qn) or 0)
                     end
                 end
-                if (tonumber(row.yield) or 0) > (tonumber(existing.yield) or 0) then
-                    existing.yield = row.yield
+                local mergedSamples = tonumber(existing.yieldSamples) or 0
+                if mergedSamples > 0 then
+                    existing.yield = (tonumber(existing.productSum) or 0) / mergedSamples
                 end
             end
         end
@@ -4339,16 +4343,27 @@ function RS.WatchHasSeedBufferShort(recipe, opts)
     local recipeId = tostring(
         recipe.specKey or recipe.recipeSpecKey or recipe.key or recipe
     )
+    local bufferMin = StockPiler.Watch.GetSeedBufferMin and tonumber(StockPiler.Watch.GetSeedBufferMin()) or 5
+    local optParts = {}
+    for optKey, optVal in pairs(opts) do
+        optParts[#optParts + 1] = tostring(optKey) .. "=" .. tostring(optVal)
+    end
+    table.sort(optParts)
+    local optKey = table.concat(optParts, ",")
     local memo = RS._seedBufferShortMemo
     if type(memo) ~= "table"
         or tonumber(memo.snapGen) ~= snapGen
         or tonumber(memo.gardenGen) ~= gardenGen
         or tonumber(memo.outstanding) ~= outstanding
+        or tonumber(memo.bufferMin) ~= bufferMin
+        or memo.optKey ~= optKey
     then
         memo = {
             snapGen = snapGen,
             gardenGen = gardenGen,
             outstanding = outstanding,
+            bufferMin = bufferMin,
+            optKey = optKey,
             byRecipe = {},
         }
         RS._seedBufferShortMemo = memo
@@ -4358,7 +4373,7 @@ function RS.WatchHasSeedBufferShort(recipe, opts)
     end
 
     local Refine = StockPiler.Refine
-    local buffer = StockPiler.Watch.GetSeedBufferMin and StockPiler.Watch.GetSeedBufferMin() or 5
+    local buffer = bufferMin
 
     local function CreditForSeed(seedUid)
         seedUid = tonumber(seedUid) or 0

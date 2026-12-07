@@ -784,13 +784,6 @@ function Inv.NormalizeItemDataForTooltip(itemData)
     if tonumber(data.level) == nil then
         data.level = 0
     end
-    -- Undo prior EnrichFromLearned that copied skill/iLevel into level (false red Rank).
-    local csr = tonumber(data.craftingSkillRequirement) or 0
-    local il = tonumber(data.iLevel) or 0
-    local lv = tonumber(data.level) or 0
-    if csr > 0 and lv > 0 and (lv == il or lv == csr) then
-        data.level = 0
-    end
     if tonumber(data.renown) == nil then
         data.renown = 0
     end
