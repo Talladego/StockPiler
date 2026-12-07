@@ -154,6 +154,77 @@ touches = {}
 VA.OnStoreShow()
 eq(#touches, 0, "an unchanged saved price does not touch knowledge again")
 
+----------------------------------------------------------------
+-- A warm potions list must follow a filter InitEffectCombo cleared.
+----------------------------------------------------------------
+
+local catalogs = 0
+local effectSig = "heal-known"
+local effectCycle = { "", "heal" }
+StockPiler = {
+    Util = {
+        T = function(k) return tostring(k) end,
+        ToNarrow = function(v) return tostring(v or "") end,
+    },
+    Settings = {
+        potionSortColumn = "name",
+        potionSortAscending = true,
+        potionNameFilter = "",
+        potionEffectFilter = "heal",
+    },
+    ViewList = {
+        EffectFilterSignature = function() return effectSig end,
+        EffectFilterCycle = function() return effectCycle end,
+        UpdateSortArrows = function() end,
+        PaintClearButton = function() end,
+        InitEffectCombo = function() end,
+        SyncEffectCombo = function() end,
+        ItemRarityNameColor = function() return 255, 255, 255 end,
+        FormatSignedStat = function() return "" end,
+        FormatPercentStat = function() return "" end,
+        EffectTextForRow = function(key) return tostring(key or "") end,
+    },
+    Knowledge = { GetGen = function() return 1 end },
+    Watch = { GetGen = function() return 1 end },
+    RecipeSpec = {
+        GetRecipeStatsGen = function() return 1 end,
+        GetRecipeDisplayGen = function() return 1 end,
+        RecipeFingerprintStats = function() return {} end,
+    },
+    Catalog = {
+        ListPotionRecipeEntries = function()
+            catalogs = catalogs + 1
+            return {
+                { potionKey = "heal", name = "Heal", effectKey = "heal", outputUid = 1 },
+                { potionKey = "str", name = "Strength", effectKey = "str", outputUid = 2 },
+            }
+        end,
+        GetWatch = function() return { enabled = false } end,
+        PotionHaveCombined = function() return 0 end,
+    },
+}
+function DoesWindowExist(name)
+    return name == "SPTabPotions" or name == "SPTabPotionsList"
+end
+function ListBoxSetDisplayOrder() end
+load_module("Source/View/StockPilerTabPotions.lua")
+StockPilerTabPotions.Refresh()
+eq(catalogs, 1, "the filtered potion list is built once")
+eq(#StockPilerTabPotions.listData, 1, "effect X leaves one potion")
+eq(tostring(StockPilerTabPotions.listData[1].potionKey), "heal", "the warm list is the heal potion")
+SPTabPotionsList = { PopulatorIndices = { 1 }, numVisibleRows = 0 }
+function ListBoxSetDisplayOrder() end
+StockPilerTabPotions.PaintTabSwitch()
+eq(catalogs, 1, "a tab switch with the same filter does not rebuild the catalog")
+eq(#StockPilerTabPotions.listData, 1, "the same filter keeps the filtered list")
+effectSig = "heal-invalid"
+effectCycle = { "" }
+SPTabPotionsList = { PopulatorIndices = { 1 }, numVisibleRows = 0 }
+StockPilerTabPotions.PaintTabSwitch()
+eq(StockPiler.Settings.potionEffectFilter, "", "an invalid effect filter is cleared")
+eq(#StockPilerTabPotions.listData, 2, "a tab switch shows the unfiltered list")
+eq(catalogs, 1, "clearing the filter reuses the cached rows")
+
 if failures > 0 then
     io.stderr:write(string.format("%d/%d checks failed\n", failures, checks))
     os.exit(1)

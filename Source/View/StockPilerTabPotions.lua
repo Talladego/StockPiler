@@ -434,6 +434,15 @@ local function PotionListCacheKey()
         .. ":" .. tostring(stats) .. ":" .. tostring(display)
 end
 
+--- Name and effect filters used to fill listData. Length prefixes keep a
+--- colon inside a search from looking like the separator.
+local function ListFilterKey(nameFilter, effectFilter)
+    nameFilter = tostring(nameFilter or "")
+    effectFilter = tostring(effectFilter or "")
+    return tostring(#nameFilter) .. ":" .. nameFilter
+        .. tostring(#effectFilter) .. ":" .. effectFilter
+end
+
 local function BuildVisibleList()
     local s = GetSettings()
     if type(s) ~= "table" then
@@ -453,6 +462,7 @@ local function BuildVisibleList()
                 rows[#rows + 1] = row
             end
         end
+        StockPilerTabPotions._listFilterKey = ListFilterKey(nameFilter, effectFilter)
         CommitPotionRows(rows)
         return
     end
@@ -598,6 +608,7 @@ local function BuildVisibleList()
 
     StockPilerTabPotions._builtRows = builtRows
     StockPilerTabPotions._builtKey = cacheKey
+    StockPilerTabPotions._listFilterKey = ListFilterKey(nameFilter, effectFilter)
     CommitPotionRows(rows)
 end
 
@@ -735,8 +746,17 @@ function StockPilerTabPotions.PaintTabSwitch()
     local listCount = type(listData) == "table" and #listData or 0
     local indices = SPTabPotionsList and SPTabPotionsList.PopulatorIndices
     local hasPopulated = type(indices) == "table" and next(indices) ~= nil
+    local settings = GetSettings()
+    -- _builtKey ignores the effect filter so a filter change can reuse rows.
+    -- listData itself is already filtered, so a warm tab switch must be the
+    -- same name and effect filter that produced it. InitEffectCombo can clear
+    -- an invalid effect before this check.
     local cacheWarm = StockPilerTabPotions._builtKey == cacheKey
         and type(StockPilerTabPotions._builtRows) == "table"
+        and StockPilerTabPotions._listFilterKey == ListFilterKey(
+            type(settings) == "table" and settings.potionNameFilter or "",
+            type(settings) == "table" and settings.potionEffectFilter or ""
+        )
     if cacheWarm and listCount > 0 and hasPopulated then
         if StockPilerTabPotions.PatchLiveHave then
             StockPilerTabPotions.PatchLiveHave()
