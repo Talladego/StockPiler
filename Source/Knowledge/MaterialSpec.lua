@@ -43,6 +43,10 @@ local function Inv()
 end
 
 local function CraftBonusRefs()
+    local VL = StockPiler.ViewList
+    if VL and VL.CraftBonusRefs then
+        return VL.CraftBonusRefs()
+    end
     return {
         STABILITY = 1,
         POWER = 2,
@@ -215,6 +219,10 @@ local function SlotTypeConstants()
 end
 
 local function SignedBonus(val)
+    local VL = StockPiler.ViewList
+    if VL and VL.SignedBonus then
+        return VL.SignedBonus(val)
+    end
     val = tonumber(val) or 0
     if val > 32767 then
         return val - 65536

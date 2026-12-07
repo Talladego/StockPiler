@@ -3435,13 +3435,7 @@ local function BuildStatusTooltipRows(data)
                         noteKind = "warning"
                         haveColor = colorWarn
                     else
-                        local notes = nil
-                        if Grow and Grow.GrowingNotesForSpec then
-                            notes = Grow.GrowingNotesForSpec(entry.spec, { cacheOnly = true })
-                        end
-                        if notes == nil or notes == L"" then
-                            notes = entry.growingNotes
-                        end
+                        local notes = entry.growingNotes
                         if notes == nil or notes == L"" then
                             notes = L""
                         end

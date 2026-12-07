@@ -416,9 +416,6 @@ function Planner.DumpGrowPlan(emit)
             end
         end
     end
-    if Grow and Grow.DumpPlantJob then
-        Grow.DumpPlantJob(emit)
-    end
     emit("=== end growplan ===")
 end
 

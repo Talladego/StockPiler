@@ -543,6 +543,10 @@ local resinSpec = {
 }
 local _, _, _, resinBoth = Brew.FindCraftingBagItemBySpec(resinSpec, RESIN, {})
 eq(tonumber(resinBoth), RESIN, "a Resin recipe spends Resin before Goldweed")
+slots[11].boundToPlayer = true
+local _, _, _, boundCover = Brew.FindCraftingBagItemBySpec(resinSpec, RESIN, {})
+eq(tonumber(boundCover), RESIN, "bound Goldweed does not beat unbound Resin")
+slots[11].boundToPlayer = nil
 local savedResin = slots[13]
 slots[13] = nil
 local _, _, _, resinCover = Brew.FindCraftingBagItemBySpec(resinSpec, RESIN, {})
