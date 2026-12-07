@@ -27,3 +27,5 @@ jobs:
             luac5.1 -p "$t"
             lua5.1 "$t"
           done
+          python3 scripts/verify-manifest.py
+          python3 scripts/ror-response.py self-test
