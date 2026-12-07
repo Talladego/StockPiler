@@ -639,6 +639,7 @@ local function BuildSpecFilter(pending)
         incomplete = incomplete,
         openAll = #open == #pending,
         pending = pending,
+        standIns = {},
     }
 end
 
@@ -708,6 +709,7 @@ local function CreditItemTotals(item, totals, keyIndex, filter)
     if filter ~= nil then
         candidates = CandidatesForItem(filter, productKey)
     end
+    local covers = nil
     for i = 1, #candidates do
         local entry = candidates[i]
         if fastKey ~= nil and entry.key == fastKey then
@@ -723,8 +725,6 @@ local function CreditItemTotals(item, totals, keyIndex, filter)
                 match = uid > 0 and uid == SpecBoundUid(entry.spec)
             end
             if match then
-                -- A stand-in (Goldweed covering Resin) is not counted. Exact
-                -- stacks are credited above; leftovers are not offered here.
                 local standIn = false
                 local spec = entry.spec
                 local role = type(spec) == "table" and tostring(spec.role or "") or ""
@@ -736,9 +736,153 @@ local function CreditItemTotals(item, totals, keyIndex, filter)
                         standIn = true
                     end
                 end
-                if standIn ~= true then
+                if standIn == true then
+                    covers = covers or {}
+                    covers[#covers + 1] = entry.key
+                else
                     totals[entry.key] = (totals[entry.key] or 0) + qty
+                    if fastKey == nil then
+                        fastKey = entry.key
+                    end
                 end
+            end
+        end
+    end
+    if type(covers) == "table" and type(filter) == "table" and type(filter.standIns) == "table" then
+        for i = 1, #covers do
+            filter.standIns[#filter.standIns + 1] = {
+                targetKey = covers[i],
+                sourceKey = fastKey,
+                qty = qty,
+            }
+        end
+    end
+end
+
+--- Ingredient need already stored on a demand row, else the watched target.
+--- No bag read. Nil means this spec is not a watched exact recipe.
+local function ExactSpecDemand(specKey, pending)
+    if type(pending) == "table" then
+        for i = 1, #pending do
+            local entry = pending[i]
+            if type(entry) == "table" and entry.key == specKey and entry.demand ~= nil then
+                return tonumber(entry.demand) or 0
+            end
+        end
+    end
+    local Watch = StockPiler.Watch
+    local RS = RecipeSpec()
+    if not (Watch and Watch.GetWatches and RS and RS.RecipeSpecForPotion) then
+        return nil
+    end
+    local watches = Watch.GetWatches()
+    if type(watches) ~= "table" then
+        return nil
+    end
+    local need = 0
+    local seen = false
+    for watchKey, watch in pairs(watches) do
+        if type(watch) == "table" and watch.enabled == true then
+            local recipe = RS.RecipeSpecForPotion(watchKey)
+            local slots = type(recipe) == "table" and recipe.slots or nil
+            if type(slots) == "table" then
+                local yield = tonumber(recipe.recipeYield) or 1
+                if yield < 1 then
+                    yield = 1
+                end
+                local target = tonumber(watch.targetStock) or 0
+                local crafts = 0
+                if target > 0 then
+                    crafts = math.ceil(target / yield)
+                end
+                for i = 1, #slots do
+                    local slot = slots[i]
+                    local spec = type(slot) == "table" and slot.spec or nil
+                    if type(spec) == "table" and SpecKey(spec) == specKey then
+                        seen = true
+                        local per = tonumber(slot.perCraft) or 1
+                        if per < 1 then
+                            per = 1
+                        end
+                        need = need + (crafts * per)
+                    end
+                end
+            end
+        end
+    end
+    if seen ~= true then
+        return nil
+    end
+    return need
+end
+
+--- Goldweed recipes keep their exact demand. Only what is left can count as Resin.
+--- The two counts from one stack never add up to more than that stack.
+local function ApplyStandInLeftovers(pending, totals, standIns)
+    if type(standIns) ~= "table" or #standIns == 0 or type(totals) ~= "table" then
+        return
+    end
+    local groups = {}
+    for i = 1, #standIns do
+        local row = standIns[i]
+        if type(row) == "table" and row.targetKey ~= nil then
+            local src = tostring(row.sourceKey or "")
+            local group = groups[src]
+            if group == nil then
+                group = { qty = 0, targets = {} }
+                groups[src] = group
+            end
+            local qty = tonumber(row.qty) or 0
+            if qty < 0 then
+                qty = 0
+            end
+            group.qty = group.qty + qty
+            group.targets[row.targetKey] = (group.targets[row.targetKey] or 0) + qty
+        end
+    end
+    for src, group in pairs(groups) do
+        local leftover = 0
+        if src == "" then
+            leftover = group.qty
+        else
+            local have = tonumber(totals[src]) or 0
+            local demand = ExactSpecDemand(src, pending)
+            if demand == nil then
+                demand = have
+            end
+            leftover = have - demand
+            if leftover < 0 then
+                leftover = 0
+            end
+            if leftover > group.qty then
+                leftover = group.qty
+            end
+            if leftover > 0 then
+                local kept = have - leftover
+                if kept < 0 then
+                    kept = 0
+                end
+                totals[src] = kept
+            end
+        end
+        local keys = {}
+        for key in pairs(group.targets) do
+            keys[#keys + 1] = key
+        end
+        table.sort(keys)
+        local remain = leftover
+        for i = 1, #keys do
+            if remain <= 0 then
+                break
+            end
+            local key = keys[i]
+            if totals[key] ~= nil then
+                local give = group.targets[key]
+                if give > remain then
+                    give = remain
+                end
+                totals[key] = (tonumber(totals[key]) or 0) + give
+                remain = remain - give
             end
         end
     end
@@ -865,6 +1009,7 @@ local function WarmSpecHaveCache(specs)
         -- Slice aborted mid-walk. Leave the cache cold so the next pass restarts.
         return 0
     end
+    ApplyStandInLeftovers(pending, totals, filter.standIns)
     for i = 1, #pending do
         local entry = pending[i]
         -- Write after bag pass only (never pre-zero so live readers stay cold).
@@ -1168,6 +1313,7 @@ local function FinishWarmHaveSlice()
         Planner._specHaveWarmedSnap = nil
         return "done"
     end
+    ApplyStandInLeftovers(slice.pending, slice.totals, slice.filter and slice.filter.standIns)
     PublishHaveTotals(snapGen, slice.pending, slice.totals)
     slice.committed = true
     Planner._warmHaveSlice = nil
