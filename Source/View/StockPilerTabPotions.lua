@@ -483,7 +483,10 @@ local function BuildVisibleList()
         local potion = potions[i]
         local potionKey = potion.potionRecipeKey or potion.potionKey
         local potionBase = potion.potion or potion
-        local watch = Catalog and Catalog.GetWatch and Catalog.GetWatch(potionKey)
+        local Watch = StockPiler.Watch
+        local watchFn = Watch and (Watch.ReadWatch or Watch.GetWatch)
+        local watch = (watchFn and watchFn(potionKey))
+            or (Catalog and Catalog.GetWatch and Catalog.GetWatch(potionKey))
             or { enabled = false, targetStock = 40 }
         local watched = watch.enabled == true
         local have = Catalog and Catalog.PotionHaveCombined and Catalog.PotionHaveCombined(potionBase) or 0

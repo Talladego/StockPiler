@@ -9,6 +9,31 @@ StockPiler.Planner = StockPiler.Planner or {}
 local WatchStillNeedsGrow
 local Planner = StockPiler.Planner
 
+--- Prefer the uncopied watch maps. Stubs that only define Get* still work.
+local function ReadWatchMap()
+    local Watch = StockPiler.Watch
+    if not Watch then
+        return nil
+    end
+    local fn = Watch.ReadWatches or Watch.GetWatches
+    if not fn then
+        return nil
+    end
+    return fn()
+end
+
+local function ReadPlantMap()
+    local Watch = StockPiler.Watch
+    if not Watch then
+        return nil
+    end
+    local fn = Watch.ReadPlantWatches or Watch.GetPlantWatches
+    if not fn then
+        return nil
+    end
+    return fn()
+end
+
 Planner._planGen = 0
 
 function Planner.GetPlanGen()
@@ -772,10 +797,10 @@ local function ExactSpecDemand(specKey, pending)
     end
     local Watch = StockPiler.Watch
     local RS = RecipeSpec()
-    if not (Watch and Watch.GetWatches and RS and RS.RecipeSpecForPotion) then
+    if not (Watch and (Watch.ReadWatches or Watch.GetWatches) and RS and RS.RecipeSpecForPotion) then
         return nil
     end
-    local watches = Watch.GetWatches()
+    local watches = ReadWatchMap()
     if type(watches) ~= "table" then
         return nil
     end
@@ -1022,7 +1047,7 @@ end
 local function CollectWatchedHaveSpecs()
     local Watch = StockPiler.Watch
     local RS = RecipeSpec()
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = ReadWatchMap() or {}
     local specs = {}
     if type(watches) ~= "table" then
         return specs
@@ -1727,7 +1752,7 @@ local function ResolveWatchRow(watchKey, watch)
     if Watch and Watch.ResolveWatchEntry then
         return select(1, Watch.ResolveWatchEntry(watchKey))
     end
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or nil
+    local watches = ReadWatchMap()
     if type(watches) ~= "table" then
         return nil
     end
@@ -1945,7 +1970,7 @@ local function BuildBalancedSpecDemand(opts)
     PerfBegin("BuildBalancedSpecDemand")
     local demand = {}
     local RS = RecipeSpec()
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = ReadWatchMap() or {}
     if type(watches) ~= "table" or not RS then
         if deferStore ~= true then
             Planner._demandCache = demand
@@ -2257,7 +2282,7 @@ local function CollectFocus(mode, rowsOpt)
         end
     else
         -- Cold boot: no plan yet - resolve watches once.
-        local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+        local watches = ReadWatchMap() or {}
         if type(watches) == "table" and RS then
             for watchKey, watch in pairs(watches) do
                 if WatchInActingSet(watchKey, watch, mode) then
@@ -2460,7 +2485,7 @@ local function CollectAutoGrowSeedLines()
     local SM = StockPiler.SeedMap
     local MS = MaterialSpec()
     local RS = RecipeSpec()
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = ReadWatchMap() or {}
     if type(watches) ~= "table" or type(SM) ~= "table" or not SM.IsGrowableSpec then
         Planner._seedLinesCache = lines
         Planner._seedLinesCacheKey = cacheKey
@@ -2554,7 +2579,7 @@ local function CollectAutoGrowSeedLines()
         end
     end
     -- Plant watches: same seed-buffer lines so plant_stock planting respects cushion.
-    local plantWatches = Watch and Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+    local plantWatches = ReadPlantMap() or {}
     if type(plantWatches) == "table" then
         for plantKey, watch in pairs(plantWatches) do
             if type(watch) == "table" and watch.enabled == true
@@ -5005,7 +5030,7 @@ end
 local function BuildPlantWatchRows(potionRows)
     local rows = {}
     local Watch = StockPiler.Watch
-    local plantWatches = Watch and Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+    local plantWatches = ReadPlantMap() or {}
     if type(plantWatches) ~= "table" then
         return rows
     end
@@ -6308,7 +6333,7 @@ local function BuildFull(opts)
     end
     local ctx = ReadGens()
     local Watch = StockPiler.Watch
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = ReadWatchMap() or {}
     local key = FormatCacheKey(ctx)
     local planGen = (tonumber(Planner._planGen) or 0) + 1
     Planner._planGen = planGen

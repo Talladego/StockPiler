@@ -116,7 +116,7 @@ end
 
 function Planner.DumpWatchPlan(emit)
     emit = MakeEmit(emit)
-    local watches = StockPiler.Watch and StockPiler.Watch.GetWatches and StockPiler.Watch.GetWatches() or {}
+    local watches = StockPiler.Watch and ((StockPiler.Watch.ReadWatches or StockPiler.Watch.GetWatches) and (StockPiler.Watch.ReadWatches or StockPiler.Watch.GetWatches)()) or {}
     local enabledN = 0
     local stubN = 0
     if type(watches) == "table" then

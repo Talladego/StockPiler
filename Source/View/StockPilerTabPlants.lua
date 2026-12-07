@@ -359,7 +359,9 @@ local function BuildVisibleList()
     for i = 1, #plants do
         local plant = plants[i]
         local plantKey = plant.plantKey
-        local watch = Catalog and Catalog.GetPlantWatch and Catalog.GetPlantWatch(plantKey)
+        local Watch = StockPiler.Watch
+        local plantFn = Watch and (Watch.ReadPlantWatch or Watch.GetPlantWatch)
+        local watch = (plantFn and plantFn(plantKey))
             or { enabled = false, targetStock = 40 }
         local watched = watch.enabled == true
         local have = tonumber(plant.have) or 0
@@ -665,7 +667,8 @@ function StockPilerTabPlants.OnToggleWatch()
     if not (Watch and Watch.SetPlantEnabled) then
         return
     end
-    local cur = Watch.GetPlantWatch and Watch.GetPlantWatch(data.plantKey)
+    local plantFn = Watch.ReadPlantWatch or Watch.GetPlantWatch
+    local cur = plantFn and plantFn(data.plantKey)
     local enable = not (cur and cur.enabled == true)
     local win = SystemData.ActiveWindow.name
     if enable then

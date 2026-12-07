@@ -306,7 +306,7 @@ function RS.ShouldAutoGrowPotion(potionKey, watch)
         if Watch and Watch.ResolveWatchEntry then
             watch = select(1, Watch.ResolveWatchEntry(potionKey))
         else
-            local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+            local watches = Watch and ((Watch.ReadWatches or Watch.GetWatches) and (Watch.ReadWatches or Watch.GetWatches)()) or {}
             watch = type(watches) == "table" and watches[tostring(potionKey or "")] or nil
         end
     end

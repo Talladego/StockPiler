@@ -372,9 +372,10 @@ local function DemandRowSurplus(row)
     local floor = 0
     local Watch = StockPiler.Watch
     local plantUid = tonumber(row.plantUid) or 0
-    if plantUid > 0 and Watch and Watch.PlantKeyFromUid and Watch.GetPlantWatch then
+    if plantUid > 0 and Watch and Watch.PlantKeyFromUid and (Watch.ReadPlantWatch or Watch.GetPlantWatch) then
         local plantKey = Watch.PlantKeyFromUid(plantUid)
-        local pw = Watch.GetPlantWatch(plantKey)
+        local plantFn = Watch.ReadPlantWatch or Watch.GetPlantWatch
+        local pw = plantFn(plantKey)
         if type(pw) == "table" and pw.enabled == true then
             floor = tonumber(pw.targetStock) or 0
         end

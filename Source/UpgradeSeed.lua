@@ -758,9 +758,10 @@ function US.DescribePlantWatchClimb(watchPlantUid)
     local Inv = StockPiler.Inventory
     local plantKey = Watch and Watch.PlantKeyFromUid and Watch.PlantKeyFromUid(watchPlantUid)
         or ("plant:" .. tostring(watchPlantUid))
-    local watch = Watch and Watch.GetPlantWatch and Watch.GetPlantWatch(plantKey) or nil
+    local plantFn = Watch and (Watch.ReadPlantWatch or Watch.GetPlantWatch)
+    local watch = plantFn and plantFn(plantKey) or nil
     if type(watch) ~= "table" then
-        watch = Watch and Watch.GetPlantWatches and Watch.GetPlantWatches() or nil
+        watch = Watch and ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)()) or nil
         watch = type(watch) == "table" and watch[plantKey] or nil
     end
     out.target = tonumber(watch and watch.targetStock) or 40
@@ -1238,7 +1239,7 @@ local function CollectUpgradeTargets()
     -- Phase B Cult-max: after watches/buffer idle gate, climb until Cult-max seed
     -- buffer is full (requireBufferFull). SkillUp is separate (fills every empty plot).
     local allowPlantClimb = US.WatchesAllowUpgradeClimb() == true
-    local plantWatches = Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+    local plantWatches = ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)()) or {}
     if type(plantWatches) == "table" then
         for plantKey, watch in pairs(plantWatches) do
             if type(watch) == "table" and watch.enabled == true
@@ -2007,7 +2008,7 @@ function US.CollectBuyJobs()
     end
     -- Climb targets can be empty after a wiped L1 watch (idle / pending false).
     -- Still buy the vendor L1 seed while an enabled plant watch can raise a rung.
-    local plantWatches = Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+    local plantWatches = ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)()) or {}
     if type(plantWatches) == "table" then
         for plantKey, watch in pairs(plantWatches) do
             if type(watch) == "table" and watch.enabled == true
@@ -2530,7 +2531,7 @@ function US.IsActivelyClimbingPlantWatches()
     end
     if not active then
         local Watch = StockPiler.Watch
-        local plantWatches = Watch and Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+        local plantWatches = Watch and ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)()) or {}
         if type(plantWatches) == "table" then
             for plantKey, watch in pairs(plantWatches) do
                 if type(watch) == "table" and watch.enabled == true then
@@ -2571,7 +2572,7 @@ function US.BuildWatchStatusRows()
     local Watch = StockPiler.Watch
     local Items = StockPiler.Items
     local Inv = StockPiler.Inventory
-    local plantWatches = Watch and Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+    local plantWatches = Watch and ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)()) or {}
     if type(plantWatches) ~= "table" then
         return rows
     end
