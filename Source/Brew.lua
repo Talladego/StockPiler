@@ -805,16 +805,18 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved, craftS
                 fit = got
             end
         end
+        local bothExact = fit == "exact" and bestFit == "exact"
         local take = false
         if bestSlot <= 0 then
             take = true
-        elseif playerBound and not bestIsPlayerBound then
-            take = true
-        elseif (not playerBound) and bestIsPlayerBound then
-            take = false
         elseif fit == "exact" and bestFit ~= "exact" then
+            -- The recipe's own stats beat a stand-in, even a bound one.
             take = true
         elseif fit ~= "exact" and bestFit == "exact" then
+            take = false
+        elseif bothExact and playerBound and not bestIsPlayerBound then
+            take = true
+        elseif bothExact and (not playerBound) and bestIsPlayerBound then
             take = false
         elseif preferNonGrowable and (not growable) and bestIsGrowable then
             -- Spend butcher/vendor twins before cult plants (bonus stock).
