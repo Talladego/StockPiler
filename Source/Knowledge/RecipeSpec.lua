@@ -1561,7 +1561,8 @@ local function RecipeProducesOutputUid(recipe, uid)
     end
     local outcomes = recipe.outcomes
     if type(outcomes) == "table" and next(outcomes) ~= nil then
-        return outcomes[uid] == true or outcomes[tostring(uid)] ~= nil
+        -- Stored outcomes are tables. A bare true is not a brewed result.
+        return type(outcomes[uid]) == "table" or type(outcomes[tostring(uid)]) == "table"
     end
     local outUid = tonumber(recipe.outputUid) or tonumber(recipe.activeOutcomeUid) or 0
     return outUid <= 0 or outUid == uid

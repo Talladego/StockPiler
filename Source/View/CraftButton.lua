@@ -1332,6 +1332,16 @@ function Button.TipAnchor(win)
     end
     x = x / uiScale
     y = y / uiScale
+    -- Dimensions are unscaled. Match LayoutRect: on-screen size is dim * windowScale / uiScale.
+    local winScale = 1
+    if type(WindowGetScale) == "function" then
+        winScale = tonumber(WindowGetScale(win)) or 1
+        if winScale == 0 then
+            winScale = 1
+        end
+    end
+    w = w * winScale / uiScale
+    h = h * winScale / uiScale
     local goLeft = (sw - (x + w)) < x
     local goUp = (sh - (y + h)) < y
     if goLeft and goUp then

@@ -136,20 +136,26 @@ function D.ReportProtectedCallFailure(context, err, quiet)
     _reporting = false
 end
 
+local function CaptureCall(fn, ...)
+    local function pack(...)
+        return { n = select("#", ...), ... }
+    end
+    return pack(pcall(fn, ...))
+end
+
 function D.TryCall(context, fn, ...)
     if type(fn) ~= "function" then
         D.ReportProtectedCallFailure(context, "expected function, got " .. type(fn))
         return false
     end
-    local results = { pcall(fn, ...) }
-    local ok = table.remove(results, 1)
-    if ok then
-        if #results == 0 then
+    local results = CaptureCall(fn, ...)
+    if results[1] then
+        if results.n <= 1 then
             return true
         end
-        return true, unpack(results)
+        return true, unpack(results, 2, results.n)
     end
-    D.ReportProtectedCallFailure(context, results[1])
+    D.ReportProtectedCallFailure(context, results[2])
     return false
 end
 
@@ -157,15 +163,14 @@ function D.TryCallQuiet(context, fn, ...)
     if type(fn) ~= "function" then
         return false
     end
-    local results = { pcall(fn, ...) }
-    local ok = table.remove(results, 1)
-    if ok then
-        if #results == 0 then
+    local results = CaptureCall(fn, ...)
+    if results[1] then
+        if results.n <= 1 then
             return true
         end
-        return true, unpack(results)
+        return true, unpack(results, 2, results.n)
     end
-    D.ReportProtectedCallFailure(context, results[1], true)
+    D.ReportProtectedCallFailure(context, results[2], true)
     return false
 end
 
@@ -289,8 +294,11 @@ local function IsSp3ChatLink(linkData)
     if type(data) ~= "wstring" then
         data = towstring(tostring(data))
     end
-    local _, findCount = wstring.gsub(data, CHAT_LINK_TAG, L"")
-    return (tonumber(findCount) or 0) > 0
+    -- Link data is exactly SP: at the start. A later SP: is someone else's link.
+    if type(wstring.sub) == "function" then
+        return wstring.sub(data, 1, 3) == CHAT_LINK_TAG
+    end
+    return false
 end
 
 local function OnSp3HyperLinkLButtonUp(linkData, flags, x, y)

@@ -12,6 +12,12 @@ Newest sections first. The release workflow reads the `## X.Y.Z` section for the
 - Importing a shared recipe no longer replaces the recipe you already brew.
 - Harvesting still works when the craft macro cannot fire.
 - SkillUp leaves one plant when you still need it for a brew.
+- The Watch tab keeps working if something goes wrong while it updates.
+- Only a StockPiler link in chat opens the window.
+- A watched potion stays on the recipe you brewed.
+- The craft button tip stays beside the button when you make the button larger.
+- Switching to Plants shows the plants that match the filter you set.
+- The brew tip names the recipe on the board, not a different recipe for the same potion.
 - Bug fixes.
 - Performance improvements.
 
