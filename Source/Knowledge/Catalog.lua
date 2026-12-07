@@ -1,5 +1,5 @@
 ----------------------------------------------------------------
--- StockPiler View/Catalog -- potion list + forget helpers
+-- StockPiler Knowledge/Catalog -- potion list + forget helpers
 ----------------------------------------------------------------
 
 StockPiler = StockPiler or {}

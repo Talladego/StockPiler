@@ -485,7 +485,7 @@ end
 --- Sibling brew outcomes on a shared fingerprint must not hide a relearned link.
 local function testCatalogListsSharedFingerprintRelearn()
     resetKnowledge()
-    load_module("Source/View/Catalog.lua")
+    load_module("Source/Knowledge/Catalog.lua")
     local rk = recipeKey(sampleSlots)
     recipes[rk] = {
         recipeSpecKey = rk,

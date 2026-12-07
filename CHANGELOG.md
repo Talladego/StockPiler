@@ -9,7 +9,7 @@ Newest sections first. The release workflow reads the `## X.Y.Z` section for the
 - After you brew, the Craftable count drops by the number of potions the recipe makes.
 - If the vendor refuses one item, AutoBuy carries on with the rest and retries that item shortly after.
 - AutoBrew no longer switches to practice brews while a watched potion it can brew still needs restocking.
-- Importing a shared recipe for a potion you already brew now adds it as an alternative recipe instead of replacing yours.
+- Importing a shared recipe no longer replaces the recipe you already brew.
 - Harvesting still works when the craft macro cannot fire.
 - SkillUp leaves one plant when you still need it for a brew.
 - Bug fixes.
