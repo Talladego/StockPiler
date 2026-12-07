@@ -33,12 +33,10 @@ local syncingUi = false
 
 --- Paint can error. Always clear the flag so the next click is not ignored.
 local function RunSyncingUi(fn)
-    RunSyncingUi(function()
+    syncingUi = true
     local ok, err = pcall(fn)
-    end)
-    if not ok then
-        error(err)
-    end
+    syncingUi = false
+    if not ok then error(err) end
 end
 
 --- Checkbox labels use handleinput=true (stock EA_LabelCheckButton pattern).

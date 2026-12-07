@@ -141,10 +141,14 @@ StockPiler = {
 }
 load_module("Source/View/StockPilerTabWatch.lua")
 local blew = false
-local okRefresh = pcall(function()
+local okRefresh, errRefresh = pcall(function()
     StockPilerTabWatch.RefreshSkillGates()
 end)
 eq(okRefresh, false, "an update error is still reported")
+check(tostring(errRefresh):find("checkbox paint failed", 1, true) ~= nil,
+    "the reported error is the checkbox paint")
+check(tostring(errRefresh):find("stack overflow", 1, true) == nil,
+    "checkbox paint does not recurse")
 blew = true
 pressBlows = false
 StockPilerTabWatch.OnToggleEnabled()
