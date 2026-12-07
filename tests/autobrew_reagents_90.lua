@@ -479,6 +479,21 @@ StockPiler.PlanSnapshot = {
 local after = Brew.PickReadyWatch()
 eq(after, practice, "practice brewing still runs once the watch is stocked")
 
+-- Planner counts leftover Goldweed as Resin craftable. That row is brewable,
+-- so practice waits.
+StockPiler._potionHave = 0
+StockPiler.PlanSnapshot = {
+    Get = function()
+        return {
+            rows = {
+                watchRow(0, "restocking", { craftable = 2, name = "Resin covered by Goldweed" }),
+            },
+        }
+    end,
+}
+eq(Brew.PickReadyWatch(), nil,
+    "a Resin watch covered by leftover Goldweed blocks practice")
+
 -- #103 expected the recipe uid to beat a same-bonus resin item. Parsing a
 -- resin name rewrites it to a different product (stabilizer slot, no
 -- multiplier), so it never competes with Goldweed. The same-fingerprint

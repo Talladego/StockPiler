@@ -1210,7 +1210,7 @@ local function testGoldweedStandInNotShared()
         },
     }
     H.watches = {
-        ["uid:1"] = { enabled = true, autoGrow = true, targetStock = 4 },
+        ["uid:1"] = { enabled = true, autoGrow = true, targetStock = 2 },
         ["uid:2"] = { enabled = true, autoGrow = true, targetStock = 4 },
     }
     H.recipes = {
@@ -1234,8 +1234,21 @@ local function testGoldweedStandInNotShared()
     end
     reset()
     P.WarmSpecHaveCacheForWatches()
-    eq(P.CountItemsMatchingSpec(gold), 4, "the Goldweed stack counts for the Goldweed recipe")
-    eq(P.CountItemsMatchingSpec(resin), 0, "that stack is not also counted as Resin")
+    local goldHave = P.CountItemsMatchingSpec(gold)
+    local resinHave = P.CountItemsMatchingSpec(resin)
+    eq(goldHave, 2, "Goldweed recipes keep their exact demand from the stack")
+    eq(resinHave, 2, "leftover Goldweed counts toward the Resin recipe")
+    eq(goldHave + resinHave <= 4, true, "the shared stack is not counted twice")
+
+    H.watches = {
+        ["uid:2"] = { enabled = true, autoGrow = true, targetStock = 4 },
+    }
+    reset()
+    P.WarmSpecHaveCacheForWatches()
+    local onlyResin = P.CountItemsMatchingSpec(resin)
+    eq(onlyResin > 0, true, "a Resin recipe with only Goldweed shows craftable stock")
+    local crafts = math.floor(onlyResin / 1)
+    eq(crafts > 0, true, "that stock brews at least one Resin potion")
     MS.StabilizerFit = prevFit
     MS.FromItemDataCached = prevParse
 end
