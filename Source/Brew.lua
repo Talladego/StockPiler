@@ -78,24 +78,26 @@ local function LogBrew(msg)
     end
 end
 
---- One chat line per brew attempt when the extender is not in the bags.
-local function NoteMissingExtender(role)
-    if tostring(role or "") ~= "extender" then
+--- One chat line per brew attempt when a stabilizer or extender is not in the bags.
+local function NoteMissingIngredient(role)
+    role = tostring(role or "")
+    if role ~= "extender" and role ~= "stabilizer" and role ~= "goldweed" then
         return
     end
     local job = Brew._job
     if type(job) == "table" then
-        if job._toldMissingExtender == true then
+        if job._toldMissingIngredient == true then
             return
         end
-        job._toldMissingExtender = true
-    elseif Brew._toldMissingExtender == true then
+        job._toldMissingIngredient = true
+    elseif Brew._toldMissingIngredient == true then
         return
     end
-    Brew._toldMissingExtender = true
-    LogBrew("load miss extender")
+    Brew._toldMissingIngredient = true
+    LogBrew("load miss " .. role)
     if StockPiler.T and StockPiler.Debug and StockPiler.Debug.Notify then
-        StockPiler.Debug.Notify(StockPiler.T("brew.missing_extender"))
+        local label = StockPiler.T("material.role." .. role)
+        StockPiler.Debug.Notify(StockPiler.T("brew.missing_ingredient", { role = label }))
     end
 end
 
@@ -740,6 +742,7 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved, craftS
     local bestIsCraft = false
     local bestIsGrowable = false
     local bestIsPlayerBound = false
+    local bestFit = "exact"
 
     local function consider(bagSlot, item, bagType, isCraft)
         if type(item) ~= "table" or (tonumber(bagSlot) or 0) <= 0 then
@@ -790,12 +793,28 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved, craftS
         local growable = itemIsGrowable(item)
         -- Bound to Player (boundToPlayer). Spend that stack before an unbound twin.
         local playerBound = item.boundToPlayer == true
+        -- Stat-identical substitutes rank ahead of a higher-multiplier cover.
+        local fit = "exact"
+        local wrole = type(wantSpec) == "table" and tostring(wantSpec.role or "") or ""
+        if (wrole == "stabilizer" or wrole == "goldweed")
+            and MS.StabilizerFit and MS.FromItemDataCached
+        then
+            local parsed = MS.FromItemDataCached(item, wrole)
+            local got = MS.StabilizerFit(parsed, wantSpec)
+            if got == "exact" or got == "cover" then
+                fit = got
+            end
+        end
         local take = false
         if bestSlot <= 0 then
             take = true
         elseif playerBound and not bestIsPlayerBound then
             take = true
         elseif (not playerBound) and bestIsPlayerBound then
+            take = false
+        elseif fit == "exact" and bestFit ~= "exact" then
+            take = true
+        elseif fit ~= "exact" and bestFit == "exact" then
             take = false
         elseif preferNonGrowable and (not growable) and bestIsGrowable then
             -- Spend butcher/vendor twins before cult plants (bonus stock).
@@ -818,6 +837,7 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved, craftS
             bestIsCraft = isCraft == true
             bestIsGrowable = growable == true
             bestIsPlayerBound = playerBound == true
+            bestFit = fit
         end
     end
 
@@ -1697,7 +1717,7 @@ local function BeginLoadJob(row, source)
             i, tostring(s.role), tostring(s.uid or s.uniqueID), tostring(s.craftingSlot)
         ))
     end
-    Brew._toldMissingExtender = nil
+    Brew._toldMissingIngredient = nil
     Brew._job = {
         phase = "reset",
         row = row,
@@ -2045,7 +2065,7 @@ local function AdvanceLoadJob()
                             "load preflight-miss role=%s exemplar=%s - abort before AddItem",
                             tostring(pre.role), tostring(exemplarUid)
                         ))
-                        NoteMissingExtender(pre.role)
+                        NoteMissingIngredient(pre.role)
                         AbortIncompleteLoad("preflight-miss-" .. tostring(pre.role or "?"))
                         return false
                     end
@@ -2248,7 +2268,7 @@ local function AdvanceLoadJob()
                 "load miss role=%s exemplar=%s - abort exact recipe load",
                 tostring(slot.role), tostring(exemplarUid)
             ))
-            NoteMissingExtender(slot.role)
+            NoteMissingIngredient(slot.role)
             AbortIncompleteLoad("load-miss-" .. tostring(slot.role or "?"))
             return false
         end

@@ -528,6 +528,47 @@ eq(goreExt, BUTCHER_EXT,
 slots[15] = nil
 slots[12].stackCount = 4
 
+local resinSpec = {
+    uid = RESIN,
+    role = "stabilizer",
+    name = "Pristine Arboreal Resin",
+    tradeSkill = 4,
+    skillLevel = 200,
+    cultivationType = 0,
+    slotType = CIT.STABILIZER,
+    bonuses = {
+        [B.STABILITY] = 10,
+        [B.DURATION] = 1,
+    },
+}
+local _, _, _, resinBoth = Brew.FindCraftingBagItemBySpec(resinSpec, RESIN, {})
+eq(tonumber(resinBoth), RESIN, "a Resin recipe spends Resin before Goldweed")
+local savedResin = slots[13]
+slots[13] = nil
+local _, _, _, resinCover = Brew.FindCraftingBagItemBySpec(resinSpec, RESIN, {})
+eq(tonumber(resinCover), GOLD, "a Resin recipe falls back to Goldweed when Resin is gone")
+slots[13] = savedResin
+local MS = StockPiler.MaterialSpec
+local goldSpec
+if type(job) == "table" and type(job.slots) == "table" then
+    for i = 1, #job.slots do
+        local step = job.slots[i]
+        if type(step) == "table" and tostring(step.role) == "stabilizer" then
+            goldSpec = step.spec
+            break
+        end
+    end
+end
+eq(MS.ProductMatches(slots[13], goldSpec), false,
+    "the planner does not count Resin as Goldweed")
+eq(MS.ProductMatches(slots[11], resinSpec), true,
+    "Goldweed can cover a Resin recipe when Resin is absent")
+local savedGold = slots[11]
+slots[11] = nil
+local goldMiss = Brew.FindCraftingBagItemBySpec(goldSpec, GOLD, {})
+eq(tonumber(goldMiss) or 0, 0, "Resin alone does not load a Goldweed recipe")
+slots[11] = savedGold
+
 local slotCalls = {}
 local prevAllowed = StockPiler.ApothecaryAdapter.ItemIsAllowedInSlot
 StockPiler.ApothecaryAdapter.ItemIsAllowedInSlot = function(item, craftSlot)
@@ -568,7 +609,16 @@ local notices = {}
 DoesWindowExist = function()
     return false
 end
-StockPiler.T = function(key)
+StockPiler.T = function(key, tokens)
+    if key == "brew.missing_ingredient" and type(tokens) == "table" then
+        return "missing:" .. tostring(tokens.role)
+    end
+    if key == "material.role.stabilizer" then
+        return "Stabilizer"
+    end
+    if key == "material.role.extender" then
+        return "Extender"
+    end
     return key
 end
 StockPiler.Debug = {
@@ -591,24 +641,47 @@ local function extenderJob(told)
             },
         },
         reserved = {},
-        _toldMissingExtender = told,
+        _toldMissingIngredient = told,
     }
 end
 local savedSlots = slots
 slots = {}
 Brew._job = extenderJob(nil)
-Brew._toldMissingExtender = nil
+Brew._toldMissingIngredient = nil
 Brew.Tick()
 eq(#notices, 1, "a missing extender prints one chat line")
-eq(notices[1], "brew.missing_extender", "the chat line uses the locale token")
+eq(notices[1], "missing:Extender", "the chat line names the extender slot")
 Brew._job = extenderJob(true)
 Brew.Tick()
-eq(#notices, 1, "the missing-extender line is not repeated in the same attempt")
-Brew._toldMissingExtender = nil
+eq(#notices, 1, "the missing-ingredient line is not repeated in the same attempt")
+Brew._toldMissingIngredient = nil
 Brew._job = extenderJob(nil)
 Brew.Tick()
-eq(#notices, 2, "the next brew attempt can say the extender is missing again")
+eq(#notices, 2, "the next brew attempt can say the ingredient is missing again")
 slots = savedSlots
+slots[11] = nil
+notices = {}
+Brew._toldMissingIngredient = nil
+Brew._job = {
+    phase = "load",
+    index = 1,
+    recipe = recipe,
+    slots = {
+        {
+            role = "stabilizer",
+            uniqueID = GOLD,
+            spec = goldSpec,
+            craftingSlot = 2,
+        },
+    },
+    reserved = {},
+}
+Brew.Tick()
+eq(#notices, 1, "a missing stabilizer prints one chat line")
+eq(notices[1], "missing:Stabilizer", "the chat line names the stabilizer slot")
+Brew.Tick()
+eq(#notices, 1, "the stabilizer line is not repeated in the same attempt")
+slots[11] = savedGold
 
 if failures > 0 then
     io.stderr:write(string.format("%d/%d checks failed\n", failures, checks))

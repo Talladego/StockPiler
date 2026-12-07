@@ -381,6 +381,74 @@ local function BonusMatch(a, b, ref)
     return tonumber(va) == tonumber(vb)
 end
 
+local function BonusNum(bonuses, ref)
+    if type(bonuses) ~= "table" then
+        return 0
+    end
+    local val = bonuses[ref]
+    if type(val) == "table" then
+        val = val[1]
+    end
+    return tonumber(val) or 0
+end
+
+--- "exact" when every recipe stat matches. "cover" when the candidate is the
+--- same item plus a higher multiplier, or it spent that bonus on multiplier
+--- instead of duration (Goldweed standing in for Resin). Nil when it cannot
+--- substitute. Missing and zero are the same value.
+local function StabilizerFit(candidate, recipe)
+    local B = CraftBonusRefs()
+    local refs = {
+        B.STABILITY,
+        B.POWER,
+        B.DURATION,
+        B.MULTIPLIER,
+        B.CRITICAL_CHANCE,
+        B.SPECIAL_CHANCE,
+        B.FAIL_CHANCE,
+        B.YIELD,
+    }
+    local candMap = type(candidate) == "table" and candidate.bonuses or candidate
+    local recipeMap = type(recipe) == "table" and recipe.bonuses or recipe
+    candMap = NormalizeBonusKeys(candMap)
+    recipeMap = NormalizeBonusKeys(recipeMap)
+    local diffs = 0
+    local multHigher = false
+    local durationInstead = false
+    for i = 1, #refs do
+        local ref = refs[i]
+        if ref ~= nil then
+            local a = BonusNum(candMap, ref)
+            local b = BonusNum(recipeMap, ref)
+            if a ~= b then
+                diffs = diffs + 1
+                if ref == B.MULTIPLIER and a > b then
+                    multHigher = true
+                elseif ref == B.DURATION and b ~= 0 and a == 0 then
+                    durationInstead = true
+                else
+                    return nil
+                end
+            end
+        end
+    end
+    if diffs == 0 then
+        return "exact"
+    end
+    -- Extra multiplier only, or multiplier in place of the recipe's duration.
+    -- A strict superset cannot describe Resin vs Goldweed: Resin has duration
+    -- and Goldweed does not. The candidate still cannot lack a multiplier the
+    -- recipe has, so Resin never fills a Goldweed slot.
+    if multHigher and (diffs == 1 or (diffs == 2 and durationInstead)) then
+        return "cover"
+    end
+    return nil
+end
+
+function MS.StabilizerFit(candidate, recipe)
+    return StabilizerFit(candidate, recipe)
+end
+
 local function IsMaterialSpec(t)
     return type(t) == "table"
         and type(t.role) == "string"
@@ -944,7 +1012,6 @@ function MS.Matches(itemData, spec)
         return oSlot == sSlot and otherSkill == (tonumber(spec.skillLevel) or 0)
     end
     if role == "stabilizer" or role == "goldweed" then
-        local B = CraftBonusRefs()
         if tonumber(other.slotType) ~= tonumber(spec.slotType) then
             if not (RoleFromSlotType(other.slotType) == "stabilizer"
                 and RoleFromSlotType(spec.slotType) == "stabilizer")
@@ -952,13 +1019,7 @@ function MS.Matches(itemData, spec)
                 return false
             end
         end
-        if not BonusMatch(otherBonuses, specBonuses, B.STABILITY) then
-            return false
-        end
-        if not BonusMatch(otherBonuses, specBonuses, B.MULTIPLIER) then
-            return false
-        end
-        return true
+        return StabilizerFit(otherBonuses, specBonuses) ~= nil
     end
     if role == "extender" or role == "multiplier" or role == "stimulant" then
         if tonumber(other.slotType) ~= tonumber(spec.slotType) then
