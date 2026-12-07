@@ -140,6 +140,7 @@ StockPiler = {
     },
 }
 load_module("Source/View/StockPilerTabWatch.lua")
+load_module("Source/View/StockPilerTabWatchTips.lua")
 local blew = false
 local okRefresh, errRefresh = pcall(function()
     StockPilerTabWatch.RefreshSkillGates()
@@ -174,6 +175,7 @@ StockPiler = {
     },
 }
 load_module("Source/Knowledge/RecipeSpec.lua")
+load_module("Source/Knowledge/RecipeSpecTail.lua")
 local RS = StockPiler.RecipeSpec
 local function outcome(uid, marker)
     return { [uid] = { marker = marker, yieldSamples = 1, productSum = 5 } }

@@ -181,6 +181,7 @@ StockPiler = {
     },
 }
 load_module("Source/Knowledge/RecipeSpec.lua")
+load_module("Source/Knowledge/RecipeSpecTail.lua")
 local RS = StockPiler.RecipeSpec
 RS.SlimRecipeForStorage = function() end
 local keyMode = "same"
@@ -230,6 +231,7 @@ StockPiler = {
     Knowledge = { GetGen = function() return 1 end },
 }
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 local SM = StockPiler.SeedMap
 eq(SM.ItemLooksLikeRefinablePlant({
     uniqueID = 50,
@@ -272,6 +274,7 @@ check(resolved ~= 99, "a different plant requirement does not reuse the old seed
 ----------------------------------------------------------------
 
 load_module("Source/Knowledge/RecipeSpec.lua")
+load_module("Source/Knowledge/RecipeSpecTail.lua")
 StockPiler.Watch = {
     IsSeedBufferEnabled = function() return true end,
     GetSeedBufferMin = function() return 9 end,

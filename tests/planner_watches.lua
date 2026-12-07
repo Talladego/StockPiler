@@ -181,6 +181,7 @@ StockPiler.Watch = {
 
 load_module("Source/Stores/PlanSnapshotStore.lua")
 load_module("Source/Planner/Planner.lua")
+load_module("Source/Planner/PlannerDump.lua")
 local P = StockPiler.Planner
 
 local function reset()

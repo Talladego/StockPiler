@@ -45,18 +45,21 @@
             <File name="Source/Knowledge/Items.lua" />
             <File name="Source/Knowledge/Classify.lua" />
             <File name="Source/Knowledge/RecipeSpec.lua" />
+            <File name="Source/Knowledge/RecipeSpecTail.lua" />
             <File name="Source/Stores/WatchStore.lua" />
             <File name="Source/Stores/InventoryStore.lua" />
             <File name="Source/View/ItemTooltip.lua" />
             <File name="Source/Knowledge/BrewLearn.lua" />
             <File name="Source/Knowledge/WaremuPlantSeeds.lua" />
             <File name="Source/Knowledge/SeedMap.lua" />
+            <File name="Source/Knowledge/SeedMapLadders.lua" />
             <File name="Source/Knowledge/Additives.lua" />
             <File name="Source/Knowledge/LearnBridge.lua" />
             <File name="Source/Stores/GardenStore.lua" />
             <File name="Source/Stores/RefinePipelineStore.lua" />
             <File name="Source/Stores/PlanSnapshotStore.lua" />
             <File name="Source/Planner/Planner.lua" />
+            <File name="Source/Planner/PlannerDump.lua" />
             <File name="Source/Grow.lua" />
             <File name="Source/SkillUp.lua" />
             <File name="Source/UpgradeSeed.lua" />
@@ -76,6 +79,7 @@
             <File name="Source/View/CraftButton.lua" />
             <File name="Source/View/ViewList.lua" />
             <File name="Source/View/RecipeTooltip.lua" />
+            <File name="Source/Knowledge/RecipeLinkCodec.lua" />
             <File name="Source/View/RecipeLink.lua" />
             <File name="Source/View/RecipeShare.xml" />
             <File name="Source/View/RecipeShare.lua" />
@@ -86,6 +90,7 @@
             <File name="Source/View/StockPilerTabPotions.xml" />
             <File name="Source/View/StockPilerTabPlants.xml" />
             <File name="Source/View/StockPilerTabWatch.xml" />
+            <File name="Source/View/StockPilerTabWatchTips.lua" />
             <File name="Source/View/StockPilerWindow.xml" />
             <File name="Source/Bootstrap.lua" />
         </Files>

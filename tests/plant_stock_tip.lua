@@ -96,6 +96,7 @@ StockPiler.Inventory = {
 }
 
 load_module("Source/View/StockPilerTabWatch.lua")
+load_module("Source/View/StockPilerTabWatchTips.lua")
 
 local tip = StockPilerTabWatch.PlantStockTipText({
     kind = "plant",

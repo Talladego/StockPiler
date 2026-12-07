@@ -145,6 +145,7 @@ Items.StoreItem({
 eq(Know.GetGen(), genAfter, "storing the same complete row does not bump gen again")
 
 load_module("Source/Knowledge/RecipeSpec.lua")
+load_module("Source/Knowledge/RecipeSpecTail.lua")
 local RS = StockPiler.RecipeSpec
 
 local function brewSlots()
@@ -232,6 +233,7 @@ RS.GetRecipe(rk)
 check(effectCalls >= 1, "an incomplete main still resolves an effect")
 
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 local SM = StockPiler.SeedMap
 local bagScans = 0
 local bagItems = {}

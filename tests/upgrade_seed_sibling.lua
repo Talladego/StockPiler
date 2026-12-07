@@ -121,6 +121,7 @@ StockPiler.Grow = {
 StockPiler.VendorAdapter = { IsStoreOpen = function() return false end }
 
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 load_module("Source/UpgradeSeed.lua")
 local US = StockPiler.UpgradeSeed
 

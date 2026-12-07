@@ -137,6 +137,7 @@ StockPiler = {
     UpgradeSeed = { IsEnabled = function() return false end },
 }
 load_module("Source/View/StockPilerTabWatch.lua")
+load_module("Source/View/StockPilerTabWatchTips.lua")
 
 local src = io.open(ROOT .. "/Source/View/StockPilerTabWatch.lua", "rb")
 local watchText = src:read("*a")

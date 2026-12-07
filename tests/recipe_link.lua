@@ -257,6 +257,7 @@ StockPiler.RecipeSpec = {
     RecipeSpecKey = recipeKey,
 }
 
+load_module("Source/Knowledge/RecipeLinkCodec.lua")
 load_module("Source/View/RecipeLink.lua")
 
 local RL = StockPiler.RecipeLink

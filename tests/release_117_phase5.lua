@@ -81,6 +81,7 @@ StockPiler = {
     VendorAdapter = { _matchIndexGen = 0 },
 }
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 local SM = StockPiler.SeedMap
 local builds = 0
 local realBuild = SM.BuildAllFamilyLadders

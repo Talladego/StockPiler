@@ -57,6 +57,7 @@ function RS.SlimRecipeForStorage()
 end
 
 load_module("Source/Knowledge/RecipeSpec.lua")
+load_module("Source/Knowledge/RecipeSpecTail.lua")
 StockPiler.Knowledge.Recipes = function()
     return recipes
 end
