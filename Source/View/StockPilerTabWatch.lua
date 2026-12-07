@@ -31,6 +31,16 @@ local ICON_SCALE = 0.34
 local TARGET_MAX = 200
 local syncingUi = false
 
+--- Paint can error. Always clear the flag so the next click is not ignored.
+local function RunSyncingUi(fn)
+    RunSyncingUi(function()
+    local ok, err = pcall(fn)
+    end)
+    if not ok then
+        error(err)
+    end
+end
+
 --- Checkbox labels use handleinput=true (stock EA_LabelCheckButton pattern).
 --- Label clicks do not auto-toggle EA_Button_DefaultCheckBox; flip when ActiveWindow
 --- is not the button itself, then let OnToggle* read ButtonGetPressedFlag.
@@ -921,11 +931,11 @@ local function UpdateEnableCheckbox()
     local canGrow = CanAutoGrowUi()
     local row = CharRow(false)
     local on = canGrow and type(row) == "table" and row.autoGrowEnabled == true
-    syncingUi = true
+    RunSyncingUi(function()
     ButtonSetCheckButtonFlag(ENABLE_WIN, true)
     ButtonSetPressedFlag(ENABLE_WIN, on)
     ButtonSetDisabledFlag(ENABLE_WIN, not canGrow)
-    syncingUi = false
+    end)
 end
 
 local function UpdateAdditivesCheckbox()
@@ -935,11 +945,11 @@ local function UpdateAdditivesCheckbox()
     local canGrow = CanAutoGrowUi()
     local row = CharRow(false)
     local on = canGrow and type(row) == "table" and row.autoGrowAdditives == true
-    syncingUi = true
+    RunSyncingUi(function()
     ButtonSetCheckButtonFlag(ADDITIVES_WIN, true)
     ButtonSetPressedFlag(ADDITIVES_WIN, on)
     ButtonSetDisabledFlag(ADDITIVES_WIN, not canGrow)
-    syncingUi = false
+    end)
 end
 
 local function UpdateAutoBuyCheckbox()
@@ -949,11 +959,11 @@ local function UpdateAutoBuyCheckbox()
     local canBuy = CanAutoBuyUi()
     local row = CharRow(false)
     local on = canBuy and type(row) == "table" and row.autoBuyEnabled == true
-    syncingUi = true
+    RunSyncingUi(function()
     ButtonSetCheckButtonFlag(AUTOBUY_WIN, true)
     ButtonSetPressedFlag(AUTOBUY_WIN, on)
     ButtonSetDisabledFlag(AUTOBUY_WIN, not canBuy)
-    syncingUi = false
+    end)
 end
 
 local function UpdateAutoBrewCheckbox()
@@ -963,11 +973,11 @@ local function UpdateAutoBrewCheckbox()
     local canBrew = CanAutoBrewUi()
     local row = CharRow(false)
     local on = canBrew and type(row) == "table" and row.autoBrewEnabled == true
-    syncingUi = true
+    RunSyncingUi(function()
     ButtonSetCheckButtonFlag(AUTOBREW_WIN, true)
     ButtonSetPressedFlag(AUTOBREW_WIN, on)
     ButtonSetDisabledFlag(AUTOBREW_WIN, not canBrew)
-    syncingUi = false
+    end)
 end
 
 local function UpdateOptimisticModeCheckbox()
@@ -976,10 +986,10 @@ local function UpdateOptimisticModeCheckbox()
     end
     local row = CharRow(false)
     local on = type(row) ~= "table" or row.watchOptimisticOutcomeEstimate ~= false
-    syncingUi = true
+    RunSyncingUi(function()
     ButtonSetCheckButtonFlag(OPTIMISTIC_MODE_WIN, true)
     ButtonSetPressedFlag(OPTIMISTIC_MODE_WIN, on)
-    syncingUi = false
+    end)
 end
 
 local HUD_SCALE_MIN = 0.5
@@ -1039,18 +1049,18 @@ local function UpdateHudButtonCheckboxes()
         craftMacroOn = Macro.IsCraftMacroEnabled() == true
     end
     if DoesWindowExist(HUD_BUTTON_WIN) then
-        syncingUi = true
+        RunSyncingUi(function()
         ButtonSetCheckButtonFlag(HUD_BUTTON_WIN, true)
         ButtonSetPressedFlag(HUD_BUTTON_WIN, visible == true)
         ButtonSetDisabledFlag(HUD_BUTTON_WIN, false)
-        syncingUi = false
+        end)
     end
     if DoesWindowExist(CRAFT_MACRO_WIN) then
-        syncingUi = true
+        RunSyncingUi(function()
         ButtonSetCheckButtonFlag(CRAFT_MACRO_WIN, true)
         ButtonSetPressedFlag(CRAFT_MACRO_WIN, craftMacroOn == true)
         ButtonSetDisabledFlag(CRAFT_MACRO_WIN, false)
-        syncingUi = false
+        end)
     end
     if DoesWindowExist("SPTabWatchCraftMacroLabel") then
         LabelSetTextColor("SPTabWatchCraftMacroLabel", 255, 255, 255)
@@ -1120,11 +1130,11 @@ local function UpdateSkillUpCheckboxes()
 
     if DoesWindowExist(SKILLUP_SKILLS_WIN) then
         WindowSetShowing(SKILLUP_SKILLS_WIN, true)
-        syncingUi = true
+        RunSyncingUi(function()
         ButtonSetCheckButtonFlag(SKILLUP_SKILLS_WIN, true)
         ButtonSetPressedFlag(SKILLUP_SKILLS_WIN, applicable and on)
         ButtonSetDisabledFlag(SKILLUP_SKILLS_WIN, not applicable)
-        syncingUi = false
+        end)
     end
     if DoesWindowExist(label) then
         WindowSetShowing(label, true)
@@ -1139,11 +1149,11 @@ local function UpdateSeedBufferEnableCheckbox()
     local canGrow = CanAutoGrowUi()
     local row = CharRow(false)
     local on = canGrow and (type(row) ~= "table" or row.growSeedBufferEnabled ~= false)
-    syncingUi = true
+    RunSyncingUi(function()
     ButtonSetCheckButtonFlag(SEED_BUFFER_ENABLE_WIN, true)
     ButtonSetPressedFlag(SEED_BUFFER_ENABLE_WIN, on)
     ButtonSetDisabledFlag(SEED_BUFFER_ENABLE_WIN, not canGrow)
-    syncingUi = false
+    end)
 end
 
 local function UpdateUpgradeSeedsCheckbox()
@@ -1153,11 +1163,11 @@ local function UpdateUpgradeSeedsCheckbox()
     local canGrow = CanAutoGrowUi()
     local US = StockPiler.UpgradeSeed
     local on = canGrow and US and US.IsEnabled and US.IsEnabled() == true
-    syncingUi = true
+    RunSyncingUi(function()
     ButtonSetCheckButtonFlag(UPGRADE_SEEDS_WIN, true)
     ButtonSetPressedFlag(UPGRADE_SEEDS_WIN, on == true)
     ButtonSetDisabledFlag(UPGRADE_SEEDS_WIN, not canGrow)
-    syncingUi = false
+    end)
 end
 
 local function UpdateSeedBufferLabel()
@@ -2330,7 +2340,7 @@ function StockPilerTabWatch.UpdateRows(opts)
                         local hideAg = type(data) == "table" and data.hideAutoGrow == true
                         WindowSetShowing(autoGrowWin, hideAg ~= true)
                         if hideAg ~= true then
-                            syncingUi = true
+                            RunSyncingUi(function()
                             ButtonSetCheckButtonFlag(autoGrowWin, true)
                             local pressed = false
                             if IsUpgradeWatchRow(data)
@@ -2345,7 +2355,7 @@ function StockPilerTabWatch.UpdateRows(opts)
                                 ButtonSetPressedFlag(autoGrowWin, pressed)
                                 ButtonSetDisabledFlag(autoGrowWin, (not canGrow) or IsEphemeralWatchRow(data))
                             end
-                            syncingUi = false
+                            end)
                         end
                     end
                     LabelSetTextColor(rowName .. "Target", 255, 255, 255)
