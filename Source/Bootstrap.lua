@@ -630,6 +630,41 @@ function StockPiler.OnSlash(input)
         Print(T("boot.audit_dumped"))
         return
     end
+    if lower == "perf on" then
+        local perf = StockPiler.Perf
+        if perf and perf.SetEnabled then
+            perf.SetEnabled(true)
+        elseif perf and perf.Enable then
+            perf.Enable()
+        end
+        Print(T("boot.perf.on"))
+        return
+    end
+    if lower == "perf off" then
+        local perf = StockPiler.Perf
+        if perf and perf.SetEnabled then
+            perf.SetEnabled(false)
+        elseif perf and perf.Disable then
+            perf.Disable()
+        end
+        Print(T("boot.perf.off"))
+        return
+    end
+    if lower == "perf reset" then
+        local perf = StockPiler.Perf
+        if perf and perf.ResetReasonTally then
+            perf.ResetReasonTally()
+        end
+        if perf and type(perf._summary) == "table" then
+            perf._summary.spikes = 0
+            perf._summary.emptyTrail = 0
+        end
+        if perf and type(perf._trail) == "table" then
+            perf._trail = {}
+        end
+        Print(T("boot.perf.reset"))
+        return
+    end
     if lower == "perf" or string.sub(lower, 1, 5) == "perf " then
         if StockPiler.Perf and StockPiler.Perf.PrintSummary then
             StockPiler.Perf.PrintSummary()

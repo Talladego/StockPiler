@@ -486,33 +486,96 @@ function Inv.ForEachItemChunk(state, maxCalls, fn)
         end
     end
     if state.mode == "scan" then
-        -- No stable slot cursor. Skip stacks this slice already accepted.
-        local skip = tonumber(state.coldSkip) or 0
-        local index = 0
-        local n = 0
-        local stopped = false
-        Inv.ForEachItem(function(item, bag, slot)
-            if stopped or n >= maxCalls then
-                stopped = true
-                return
-            end
-            index = index + 1
-            if index <= skip then
-                return
-            end
-            n = n + 1
-            if fn(item, bag, slot) == false then
-                stopped = true
-            end
-        end)
-        state.coldSkip = skip + n
-        if stopped then
-            state.done = false
-        else
-            state.done = true
-            state.coldSkip = nil
+        -- One bag list for the walk. Each later slice resumes the slot cursor,
+        -- so a cold bag is visited once instead of re-walking the prefix.
+        if state.scanBags == nil then
+            local BA = StockPiler.BagAdapter
+            state.scanBags = (BA and BA.FetchLight and BA.FetchLight()) or {}
+            state.scanBag = 1
+            state.scanSlot = nil
         end
-        return n
+        local function Present(item)
+            if type(item) ~= "table" then
+                return false
+            end
+            if (tonumber(item.uniqueID) or 0) > 0 then
+                return true
+            end
+            local qty = tonumber(item.stackCount) or tonumber(item.Count) or 0
+            return qty > 0
+        end
+        local bags = state.scanBags
+        local bi = tonumber(state.scanBag) or 1
+        local slotKey = state.scanSlot
+        local n = 0
+        local examined = 0
+        local stopped = false
+        while bi <= #bags and n < maxCalls and stopped ~= true do
+            local bag = bags[bi]
+            local data = type(bag) == "table" and bag.data or nil
+            local bagType = type(bag) == "table" and tostring(bag.bagType or bag.bagKey or "craft") or "craft"
+            if type(data) ~= "table" then
+                bi = bi + 1
+                slotKey = nil
+            elseif #data > 0 then
+                local slot = tonumber(slotKey) or 0
+                local bagDone = false
+                while n < maxCalls and stopped ~= true and bagDone ~= true do
+                    slot = slot + 1
+                    if slot > #data then
+                        bagDone = true
+                    else
+                        examined = examined + 1
+                        local item = data[slot]
+                        if Present(item) then
+                            n = n + 1
+                            if fn(item, bagType, slot) == false then
+                                stopped = true
+                            end
+                        end
+                        slotKey = slot
+                    end
+                end
+                if bagDone then
+                    bi = bi + 1
+                    slotKey = nil
+                end
+            else
+                local guard = 0
+                local bagDone = false
+                while n < maxCalls and stopped ~= true and bagDone ~= true and guard < 100000 do
+                    guard = guard + 1
+                    local nextSlot, item = next(data, slotKey)
+                    if nextSlot == nil then
+                        bagDone = true
+                    else
+                        slotKey = nextSlot
+                        examined = examined + 1
+                        if type(nextSlot) == "number" and Present(item) then
+                            n = n + 1
+                            if fn(item, bagType, tonumber(nextSlot) or 0) == false then
+                                stopped = true
+                            end
+                        end
+                    end
+                end
+                if bagDone then
+                    bi = bi + 1
+                    slotKey = nil
+                end
+            end
+        end
+        state.scanBag = bi
+        state.scanSlot = slotKey
+        if bi > #bags and stopped ~= true then
+            state.done = true
+            state.scanBags = nil
+            state.scanBag = nil
+            state.scanSlot = nil
+        else
+            state.done = false
+        end
+        return n, examined
     end
     local slotsByBag = Inv._itemBySlot
     local function NextKey(tbl, key)

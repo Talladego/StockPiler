@@ -285,6 +285,7 @@ end
 
 local _prevOnHyperLinkLButtonUp = nil
 local _chatLinkHooked = false
+local _chatLinkActive = false
 
 local function IsSp3ChatLink(linkData)
     if linkData == nil or type(wstring) ~= "table" or type(wstring.gsub) ~= "function" then
@@ -302,6 +303,12 @@ local function IsSp3ChatLink(linkData)
 end
 
 local function OnSp3HyperLinkLButtonUp(linkData, flags, x, y)
+    if _chatLinkActive ~= true then
+        if _prevOnHyperLinkLButtonUp then
+            return _prevOnHyperLinkLButtonUp(linkData, flags, x, y)
+        end
+        return
+    end
     if IsSp3ChatLink(linkData) then
         if StockPiler.Ui and StockPiler.Ui.ToggleWindow then
             StockPiler.Ui.ToggleWindow()
@@ -322,6 +329,7 @@ function D.InstallChatLinkHook()
         return
     end
     _prevOnHyperLinkLButtonUp = EA_ChatWindow.OnHyperLinkLButtonUp
+    _chatLinkActive = true
     EA_ChatWindow.OnHyperLinkLButtonUp = OnSp3HyperLinkLButtonUp
     _chatLinkHooked = true
 end
@@ -330,10 +338,14 @@ function D.UninstallChatLinkHook()
     if not _chatLinkHooked then
         return
     end
-    if type(EA_ChatWindow) == "table" and _prevOnHyperLinkLButtonUp ~= nil then
+    _chatLinkActive = false
+    if type(EA_ChatWindow) == "table"
+        and EA_ChatWindow.OnHyperLinkLButtonUp == OnSp3HyperLinkLButtonUp
+        and _prevOnHyperLinkLButtonUp ~= nil
+    then
         EA_ChatWindow.OnHyperLinkLButtonUp = _prevOnHyperLinkLButtonUp
+        _prevOnHyperLinkLButtonUp = nil
     end
-    _prevOnHyperLinkLButtonUp = nil
     _chatLinkHooked = false
 end
 

@@ -25,6 +25,10 @@ local function ItemsTable()
 end
 
 local function SignedBonus(val)
+    local VL = StockPiler.ViewList
+    if VL and VL.SignedBonus then
+        return VL.SignedBonus(val)
+    end
     val = tonumber(val) or 0
     if val > 32767 then
         return val - 65536

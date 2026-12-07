@@ -47,6 +47,9 @@ local hookedUpdateEnabledStateFn = nil
 local hookedUpdateIconFn = nil
 local hookedOnLButtonUpFn = nil
 local hookedCreateMacroTooltipFn = nil
+-- Shutdown flips this so a later addon that still calls our wrapper
+-- forwards to the previous handler instead of running StockPiler.
+local macroHooksActive = false
 
 -- ActionButton BASE_ICON window index (ea_actionbars actionbutton.lua).
 local ACTION_BUTTON_BASE_ICON = 0
@@ -1649,6 +1652,12 @@ local function installSetActionDataHook()
     end
     orgSetActionDataFn = ActionButton.SetActionData
     hookedSetActionDataFn = function(self, actionType, actionId)
+        if macroHooksActive ~= true then
+            if orgSetActionDataFn then
+                return orgSetActionDataFn(self, actionType, actionId)
+            end
+            return
+        end
         local wasOurs = ButtonIsOurs(self)
         orgSetActionDataFn(self, actionType, actionId)
         local isOurs = ButtonIsOurs(self)
@@ -1677,6 +1686,12 @@ local function installUpdateEnabledStateHook()
     end
     orgUpdateEnabledStateFn = ActionButton.UpdateEnabledState
     hookedUpdateEnabledStateFn = function(self, isSlotEnabled, isTargetValid, isBlocked)
+        if macroHooksActive ~= true then
+            if orgUpdateEnabledStateFn then
+                return orgUpdateEnabledStateFn(self, isSlotEnabled, isTargetValid, isBlocked)
+            end
+            return
+        end
         if not ButtonIsOurs(self) then
             return orgUpdateEnabledStateFn(self, isSlotEnabled, isTargetValid, isBlocked)
         end
@@ -1770,6 +1785,12 @@ local function installUpdateIconHook()
     end
     orgUpdateIconFn = ActionButton.UpdateIcon
     hookedUpdateIconFn = function(self)
+        if macroHooksActive ~= true then
+            if orgUpdateIconFn then
+                return orgUpdateIconFn(self)
+            end
+            return
+        end
         orgUpdateIconFn(self)
         if Macro._inIconRefresh == true or not ButtonIsOurs(self) then
             return
@@ -1867,6 +1888,12 @@ local function installActionButtonHooks()
     -- function while the click is handled. Compare against the cached ids
     -- here; ButtonIsOurs re-verifies them for our own buttons.
     hookedOnLButtonUpFn = function(self, flags, x, y)
+        if macroHooksActive ~= true then
+            if orgOnLButtonUp then
+                return orgOnLButtonUp(self, flags, x, y)
+            end
+            return
+        end
         local id = self and self.m_ActionType == DO_MACRO and self.m_ActionId
         if not id or (id ~= Macro.MacroId and id ~= Macro.BrewMacroId and id ~= Macro.CraftMacroId) then
             return orgOnLButtonUp(self, flags, x, y)
@@ -1995,6 +2022,12 @@ local function installMacroTooltipHook()
     end
     orgCreateMacroTooltipFn = Tooltips.CreateMacroTooltip
     hookedCreateMacroTooltipFn = function(macroData, mouseoverWindow, anchor, extraText)
+        if macroHooksActive ~= true then
+            if orgCreateMacroTooltipFn then
+                return orgCreateMacroTooltipFn(macroData, mouseoverWindow, anchor, extraText)
+            end
+            return
+        end
         local harvestId = Macro.GetMacroId()
         local brewId = Macro.GetBrewMacroId()
         local craftId = Macro.GetCraftMacroId()
@@ -2321,6 +2354,7 @@ local function SyncCraftMacroPreference()
 end
 
 function Macro.Initialize()
+    macroHooksActive = true
     if Macro._initialized then
         -- Craft-only create; refresh orphan Harvest/Brew text if still present.
         Macro.UpdateMacro()
@@ -2349,6 +2383,7 @@ function Macro.Initialize()
 end
 
 function Macro.Shutdown()
+    macroHooksActive = false
     if StockPiler.CraftHarvestTimer and StockPiler.CraftHarvestTimer.Shutdown then
         StockPiler.CraftHarvestTimer.Shutdown()
     end

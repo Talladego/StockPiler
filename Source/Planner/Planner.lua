@@ -723,7 +723,22 @@ local function CreditItemTotals(item, totals, keyIndex, filter)
                 match = uid > 0 and uid == SpecBoundUid(entry.spec)
             end
             if match then
-                totals[entry.key] = (totals[entry.key] or 0) + qty
+                -- A stand-in (Goldweed covering Resin) is not counted. Exact
+                -- stacks are credited above; leftovers are not offered here.
+                local standIn = false
+                local spec = entry.spec
+                local role = type(spec) == "table" and tostring(spec.role or "") or ""
+                if (role == "stabilizer" or role == "goldweed")
+                    and MS.StabilizerFit and MS.FromItemDataCached
+                then
+                    local parsed = MS.FromItemDataCached(item, role)
+                    if MS.StabilizerFit(parsed, spec) == "cover" then
+                        standIn = true
+                    end
+                end
+                if standIn ~= true then
+                    totals[entry.key] = (totals[entry.key] or 0) + qty
+                end
             end
         end
     end
@@ -6113,25 +6128,6 @@ local function TryGardenPatch()
         PerfEnd("Planner.GardenPatch")
         return nil
     end
-    -- cacheOnly growing notes when Grow provides them
-    local Grow = StockPiler.Grow
-    if Grow and Grow.GrowingNotesForSpec then
-        for i = 1, #stale.rows do
-            local row = stale.rows[i]
-            local tips = row and row.statusTipSlots
-            if type(tips) == "table" then
-                for t = 1, #tips do
-                    local entry = tips[t]
-                    if type(entry) == "table" and type(entry.spec) == "table" then
-                        local notes = Grow.GrowingNotesForSpec(entry.spec, { cacheOnly = true })
-                        if notes ~= nil then
-                            entry.growingNotes = notes
-                        end
-                    end
-                end
-            end
-        end
-    end
     local key = RefreshStaleCtx(stale)
     local planGen = (tonumber(Planner._planGen) or 0) + 1
     Planner._planGen = planGen
@@ -6251,19 +6247,6 @@ local function ApplyRowTipSideEffects(row)
         return
     end
     SyncTipSlotNeeds(row, row.craftsNeeded)
-    local Grow = StockPiler.Grow
-    local tips = row.statusTipSlots
-    if Grow and Grow.GrowingNotesForSpec and type(tips) == "table" then
-        for t = 1, #tips do
-            local entry = tips[t]
-            if type(entry) == "table" and type(entry.spec) == "table" then
-                local notes = Grow.GrowingNotesForSpec(entry.spec, { cacheOnly = true })
-                if notes ~= nil then
-                    entry.growingNotes = notes
-                end
-            end
-        end
-    end
 end
 
 function Planner.EnsureWatchRowTip(row)

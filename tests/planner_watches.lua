@@ -1197,6 +1197,49 @@ local function testBuildSliceRestartCap()
     StockPiler.Debug = nil
 end
 
+local function testGoldweedStandInNotShared()
+    local gold = { key = "goldweed", role = "stabilizer", slotType = 10 }
+    local resin = { key = "resin", role = "stabilizer", slotType = 1 }
+    H.items = {
+        {
+            uniqueID = 3020048,
+            stackCount = 4,
+            pk = "goldweed",
+            matches = { goldweed = true, resin = true },
+            fit = { goldweed = "exact", resin = "cover" },
+        },
+    }
+    H.watches = {
+        ["uid:1"] = { enabled = true, autoGrow = true, targetStock = 4 },
+        ["uid:2"] = { enabled = true, autoGrow = true, targetStock = 4 },
+    }
+    H.recipes = {
+        ["uid:1"] = {
+            recipeKey = "rGold", recipeYield = 1, out = 1,
+            slots = { { spec = gold, perCraft = 1, role = "stabilizer" } },
+        },
+        ["uid:2"] = {
+            recipeKey = "rResin", recipeYield = 1, out = 2,
+            slots = { { spec = resin, perCraft = 1, role = "stabilizer" } },
+        },
+    }
+    local MS = StockPiler.MaterialSpec
+    local prevFit = MS.StabilizerFit
+    local prevParse = MS.FromItemDataCached
+    MS.FromItemDataCached = function(item)
+        return item
+    end
+    MS.StabilizerFit = function(item, spec)
+        return type(item) == "table" and type(item.fit) == "table" and item.fit[spec.key] or nil
+    end
+    reset()
+    P.WarmSpecHaveCacheForWatches()
+    eq(P.CountItemsMatchingSpec(gold), 4, "the Goldweed stack counts for the Goldweed recipe")
+    eq(P.CountItemsMatchingSpec(resin), 0, "that stack is not also counted as Resin")
+    MS.StabilizerFit = prevFit
+    MS.FromItemDataCached = prevParse
+end
+
 testSameOutput()
 testCoveredReserve()
 testWarmHave()
@@ -1206,6 +1249,7 @@ testBuildFlagsClearOnError()
 testNeedSkillClearsWhenApoCrosses()
 testColdDemandPlantAndPotion()
 testWarmHaveSliceMatchesSync()
+testGoldweedStandInNotShared()
 testWarmHaveSliceRestartsOnSnap()
 testWarmHaveSlotFilter()
 testThinContainerProductKey()
