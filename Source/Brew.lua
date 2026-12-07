@@ -294,7 +294,9 @@ local function RowCanPrematureLoad(row)
     return row.seedBufferShort ~= true
 end
 
---- A real potion watch that is not stocked yet. Practice brewing must wait.
+--- A short watch that can be loaded or brewed now. Practice brewing waits
+--- only for that. craftable is the cached bag count; early load reuses
+--- RowCanPrematureLoad. A craftable of 0 does not hold practice brewing.
 local function WatchStillNeedsPotions(row)
     if type(row) ~= "table" then
         return false
@@ -310,10 +312,13 @@ local function WatchStillNeedsPotions(row)
     if needs == false then
         return false
     end
-    if needs == true then
+    if needs ~= true and (tonumber(row.potionDeficit) or 0) <= 0 then
+        return false
+    end
+    if (tonumber(row.craftable) or 0) > 0 then
         return true
     end
-    return (tonumber(row.potionDeficit) or 0) > 0
+    return RowCanPrematureLoad(row) == true
 end
 
 local function CompareReadyWatch(a, b)
@@ -1312,8 +1317,8 @@ function Brew.PickReadyWatch()
         if best ~= nil then
             return best
         end
-        -- A watch that is still short owns the brew. The practice board has
-        -- no extender and stabilizes with resin, which is not that recipe.
+        -- Only a short watch that can brew now owns the session. A watch
+        -- with nothing craftable is waiting on grows or mats, so practice runs.
         for i = 1, #rows do
             if WatchStillNeedsPotions(rows[i]) then
                 return nil
