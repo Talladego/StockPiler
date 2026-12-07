@@ -367,8 +367,7 @@ function StockPiler.OnSlash(input)
         end
         return
     end
-    -- Exact commands. Argument forms (button scale, fingerprint, apply, perf)
-    -- stay below this table.
+    -- Exact commands share one table. Argument forms use slashArgs below.
     local slashExact = {
         help = function()
             PrintHelp()
@@ -389,313 +388,341 @@ function StockPiler.OnSlash(input)
             DumpMem(function(msg) EmitLog(msg) end)
             Print(T("boot.mem_dumped"))
         end,
+        debug = function()
+            local s = StockPiler.Persistence.EnsureSettings()
+            Print(T("boot.debug", { state = OnOff(s.debugEnabled == true) }))
+        end,
+        ["debug on"] = function()
+            SetDebugEnabled(true)
+        end,
+        ["debug off"] = function()
+            SetDebugEnabled(false)
+        end,
+        chat = function()
+            local s = StockPiler.Persistence.EnsureSettings()
+            SetChatMode(s.chatMode or "on")
+        end,
+        ["chat on"] = function()
+            SetChatMode("on")
+        end,
+        ["chat quiet"] = function()
+            SetChatMode("quiet")
+        end,
+        ["chat off"] = function()
+            SetChatMode("off")
+        end,
+        button = function()
+            SetCraftButtonScale(nil)
+        end,
+        ["button reset"] = function()
+            local CraftButton = StockPiler.CraftButton
+            if CraftButton and CraftButton.ResetToDefaults then
+                CraftButton.ResetToDefaults()
+                Print(T("boot.button_reset"))
+            end
+        end,
+        ["button timer"] = function()
+            local CraftButton = StockPiler.CraftButton
+            if CraftButton and CraftButton.ToggleShowTimer then
+                local on = CraftButton.ToggleShowTimer()
+                Print(T("boot.button_timer", {
+                    state = on and T("boot.button_timer_on") or T("boot.button_timer_off"),
+                }))
+            end
+        end,
+        watchplan = function()
+            if StockPiler.Planner and StockPiler.Planner.DumpWatchPlan then
+                StockPiler.Planner.DumpWatchPlan(function(msg) EmitLog(msg) end)
+                Print(T("boot.watchplan_dumped"))
+            end
+        end,
+        state = function()
+            if StockPiler.Orchestrator and StockPiler.Orchestrator.DumpState then
+                StockPiler.Orchestrator.DumpState(function(msg) EmitLog(msg) end)
+                Print(T("boot.state_dumped"))
+            end
+        end,
+        growplan = function()
+            if StockPiler.Planner and StockPiler.Planner.DumpGrowPlan then
+                StockPiler.Planner.DumpGrowPlan(function(msg) EmitLog(msg) end)
+                Print(T("boot.growplan_dumped"))
+            elseif StockPiler.Grow and StockPiler.Grow.DumpGrowPlan then
+                StockPiler.Grow.DumpGrowPlan(function(msg) EmitLog(msg) end)
+                Print(T("boot.growplan_dumped"))
+            end
+        end,
+        brewplan = function()
+            if StockPiler.Planner and StockPiler.Planner.DumpBrewPlan then
+                StockPiler.Planner.DumpBrewPlan(function(msg) EmitLog(msg) end)
+                Print(T("boot.brewplan_dumped"))
+            elseif StockPiler.Brew and StockPiler.Brew.DumpPlan then
+                StockPiler.Brew.DumpPlan(function(msg) EmitLog(msg) end)
+                Print(T("boot.brewplan_dumped"))
+            end
+        end,
+        buyplan = function()
+            if StockPiler.Buy and StockPiler.Buy.DumpBuyPlan then
+                StockPiler.Buy.DumpBuyPlan({ force = true })
+                Print(T("boot.buyplan_dumped"))
+            end
+        end,
+        skillplan = function()
+            local SkillUp = StockPiler.SkillUp
+            if SkillUp and SkillUp.DumpSkillPlan then
+                SkillUp.DumpSkillPlan(function(msg) EmitLog(msg) end)
+                Print(T("boot.skillplan_dumped"))
+            else
+                EmitLog("skillplan| dump unavailable")
+                Print(T("boot.skillplan_dumped"))
+            end
+        end,
+        families = function()
+            local SM = StockPiler.SeedMap
+            if SM and SM.DumpFamilies then
+                SM.DumpFamilies(function(msg) EmitLog(msg) end)
+                Print(T("boot.families_dumped"))
+            else
+                EmitLog("families| dump unavailable")
+                Print(T("boot.families_dumped"))
+            end
+        end,
+        upgradeplan = function()
+            local US = StockPiler.UpgradeSeed
+            if US and US.Dump then
+                US.Dump(function(msg) EmitLog(msg) end)
+                Print(T("boot.upgrade_dumped"))
+            else
+                EmitLog("upgradeplan| dump unavailable")
+                Print(T("boot.upgrade_dumped"))
+            end
+        end,
+        stats = function()
+            if StockPiler.SeedMap and StockPiler.SeedMap.DumpCraftCycleStats then
+                StockPiler.SeedMap.DumpCraftCycleStats(function(msg) EmitLog(msg) end)
+                Print(T("boot.stats_dumped"))
+            else
+                EmitLog("stats| craft-cycle dump unavailable")
+                Print(T("boot.stats_dumped"))
+            end
+        end,
+        ["stats clear"] = function()
+            local SkillUp = StockPiler.SkillUp
+            if SkillUp and SkillUp.ClearRates and SkillUp.ClearRates() then
+                EmitLog("stats| skill-up rates cleared")
+                Print(T("boot.stats_cleared"))
+            else
+                EmitLog("stats| clear unavailable")
+                Print(T("boot.unknown_cmd"))
+            end
+        end,
+        bags = function()
+            if StockPiler.BagAdapter and StockPiler.BagAdapter.Dump then
+                StockPiler.BagAdapter.Dump(function(msg) EmitLog(msg) end, { force = false })
+                Print(T("boot.bags_dumped"))
+            elseif StockPiler.Inventory and StockPiler.Inventory.RefreshAllIfNeeded then
+                StockPiler.Inventory.RefreshAllIfNeeded({ force = true })
+                Print(T("boot.bags_dumped"))
+            end
+        end,
+        ["bags force"] = function()
+            if StockPiler.BagAdapter and StockPiler.BagAdapter.Dump then
+                StockPiler.BagAdapter.Dump(function(msg) EmitLog(msg) end, { force = true })
+                Print(T("boot.bags_dumped"))
+            elseif StockPiler.Inventory and StockPiler.Inventory.RefreshAllIfNeeded then
+                StockPiler.Inventory.RefreshAllIfNeeded({ force = true })
+                Print(T("boot.bags_dumped"))
+            end
+        end,
+        ["events on"] = function()
+            SetEventTrace(true)
+        end,
+        ["events off"] = function()
+            SetEventTrace(false)
+        end,
+        ["events dump"] = function()
+            if StockPiler.Debug and StockPiler.Debug.DumpEventRing then
+                StockPiler.Debug.DumpEventRing(function(msg) EmitLog(msg) end)
+                Print(T("boot.events_dumped"))
+            end
+        end,
+        events = function()
+            local s = StockPiler.Persistence.EnsureSettings()
+            Print(T("boot.event_trace", { state = OnOff(s.eventTrace == true) }))
+        end,
+        audit = function()
+            DumpAudit(function(msg) EmitLog(msg) end, false)
+            Print(T("boot.audit_dumped"))
+        end,
+        ["audit fix"] = function()
+            DumpAudit(function(msg) EmitLog(msg) end, true)
+            Print(T("boot.audit_dumped"))
+        end,
+        ["perf on"] = function()
+            local perf = StockPiler.Perf
+            if perf and perf.SetEnabled then
+                perf.SetEnabled(true)
+            elseif perf and perf.Enable then
+                perf.Enable()
+            end
+            Print(T("boot.perf.on"))
+        end,
+        ["perf off"] = function()
+            local perf = StockPiler.Perf
+            if perf and perf.SetEnabled then
+                perf.SetEnabled(false)
+            elseif perf and perf.Disable then
+                perf.Disable()
+            end
+            Print(T("boot.perf.off"))
+        end,
+        ["perf reset"] = function()
+            local perf = StockPiler.Perf
+            if perf and perf.ResetReasonTally then
+                perf.ResetReasonTally()
+            end
+            if perf and type(perf._summary) == "table" then
+                perf._summary.spikes = 0
+                perf._summary.emptyTrail = 0
+            end
+            if perf and type(perf._trail) == "table" then
+                perf._trail = {}
+            end
+            Print(T("boot.perf.reset"))
+        end,
+        perf = function()
+            if StockPiler.Perf and StockPiler.Perf.PrintSummary then
+                StockPiler.Perf.PrintSummary()
+            else
+                Print(T("boot.help.perf"))
+            end
+        end,
+        link = function()
+            local RL = StockPiler.RecipeLink
+            if not RL then
+                Print(T("link.empty"))
+                return
+            end
+            local key = RL._lastShareKey
+            if key and RL.ShareWatchKey then
+                RL.ShareWatchKey(key)
+            else
+                Print(T("boot.link_usage"))
+            end
+        end,
     }
     if slashExact[lower] then
         slashExact[lower]()
         return
     end
-    if lower == "debug" then
-        local s = StockPiler.Persistence.EnsureSettings()
-        Print(T("boot.debug", { state = OnOff(s.debugEnabled == true) }))
-        return
-    end
-    if lower == "debug on" then
-        SetDebugEnabled(true)
-        return
-    end
-    if lower == "debug off" then
-        SetDebugEnabled(false)
-        return
-    end
-    if lower == "chat" then
-        local s = StockPiler.Persistence.EnsureSettings()
-        SetChatMode(s.chatMode or "on")
-        return
-    end
-    if lower == "chat on" then
-        SetChatMode("on")
-        return
-    end
-    if lower == "chat quiet" then
-        SetChatMode("quiet")
-        return
-    end
-    if lower == "chat off" then
-        SetChatMode("off")
-        return
-    end
-    if lower == "button" then
-        SetCraftButtonScale(nil)
-        return
-    end
-    if lower == "button reset" then
-        local CraftButton = StockPiler.CraftButton
-        if CraftButton and CraftButton.ResetToDefaults then
-            CraftButton.ResetToDefaults()
-            Print(T("boot.button_reset"))
-        end
-        return
-    end
-    if lower == "button timer" then
-        local CraftButton = StockPiler.CraftButton
-        if CraftButton and CraftButton.ToggleShowTimer then
-            local on = CraftButton.ToggleShowTimer()
-            Print(T("boot.button_timer", {
-                state = on and T("boot.button_timer_on") or T("boot.button_timer_off"),
-            }))
-        end
-        return
-    end
-    do
-        local timerArg = string.match(lower, "^button%s+timer%s+(.+)$")
-        if timerArg then
-            timerArg = string.gsub(timerArg, "^%s+", "")
-            timerArg = string.gsub(timerArg, "%s+$", "")
-            local CraftButton = StockPiler.CraftButton
-            if not (CraftButton and CraftButton.SetShowTimer) then
-                return
-            end
-            local on = nil
-            if timerArg == "on" or timerArg == "center" or timerArg == "centred" then
-                on = true
-            elseif timerArg == "off" then
-                on = false
-            end
-            if on == nil then
-                Print(T("boot.button_timer_usage"))
-                return
-            end
-            CraftButton.SetShowTimer(on)
-            Print(T("boot.button_timer", {
-                state = on and T("boot.button_timer_on") or T("boot.button_timer_off"),
-            }))
-            return
-        end
-    end
-    do
-        local buttonArg = string.match(lower, "^button%s+(.+)$")
-        if buttonArg then
-            buttonArg = string.gsub(buttonArg, "^scale%s+", "")
-            -- "button reset" / "button timer ..." are handled above; do not treat as scale.
-            if buttonArg == "reset" or buttonArg == "timer"
-                or string.match(buttonArg, "^timer%s")
-            then
-                return
-            end
-            SetCraftButtonScale(buttonArg)
-            return
-        end
-    end
-    if lower == "watchplan" then
-        if StockPiler.Planner and StockPiler.Planner.DumpWatchPlan then
-            StockPiler.Planner.DumpWatchPlan(function(msg) EmitLog(msg) end)
-            Print(T("boot.watchplan_dumped"))
-        end
-        return
-    end
-    if lower == "state" then
-        if StockPiler.Orchestrator and StockPiler.Orchestrator.DumpState then
-            StockPiler.Orchestrator.DumpState(function(msg) EmitLog(msg) end)
-            Print(T("boot.state_dumped"))
-        end
-        return
-    end
-    if lower == "growplan" then
-        if StockPiler.Planner and StockPiler.Planner.DumpGrowPlan then
-            StockPiler.Planner.DumpGrowPlan(function(msg) EmitLog(msg) end)
-            Print(T("boot.growplan_dumped"))
-        elseif StockPiler.Grow and StockPiler.Grow.DumpGrowPlan then
-            StockPiler.Grow.DumpGrowPlan(function(msg) EmitLog(msg) end)
-            Print(T("boot.growplan_dumped"))
-        end
-        return
-    end
-    if lower == "brewplan" then
-        if StockPiler.Planner and StockPiler.Planner.DumpBrewPlan then
-            StockPiler.Planner.DumpBrewPlan(function(msg) EmitLog(msg) end)
-            Print(T("boot.brewplan_dumped"))
-        elseif StockPiler.Brew and StockPiler.Brew.DumpPlan then
-            StockPiler.Brew.DumpPlan(function(msg) EmitLog(msg) end)
-            Print(T("boot.brewplan_dumped"))
-        end
-        return
-    end
-    if lower == "buyplan" then
-        if StockPiler.Buy and StockPiler.Buy.DumpBuyPlan then
-            StockPiler.Buy.DumpBuyPlan({ force = true })
-            Print(T("boot.buyplan_dumped"))
-        end
-        return
-    end
-    if lower == "skillplan" then
-        local SkillUp = StockPiler.SkillUp
-        if SkillUp and SkillUp.DumpSkillPlan then
-            SkillUp.DumpSkillPlan(function(msg) EmitLog(msg) end)
-            Print(T("boot.skillplan_dumped"))
-        else
-            EmitLog("skillplan| dump unavailable")
-            Print(T("boot.skillplan_dumped"))
-        end
-        return
-    end
-    if lower == "families" then
-        local SM = StockPiler.SeedMap
-        if SM and SM.DumpFamilies then
-            SM.DumpFamilies(function(msg) EmitLog(msg) end)
-            Print(T("boot.families_dumped"))
-        else
-            EmitLog("families| dump unavailable")
-            Print(T("boot.families_dumped"))
-        end
-        return
-    end
-    if lower == "upgradeplan" then
-        local US = StockPiler.UpgradeSeed
-        if US and US.Dump then
-            US.Dump(function(msg) EmitLog(msg) end)
-            Print(T("boot.upgrade_dumped"))
-        else
-            EmitLog("upgradeplan| dump unavailable")
-            Print(T("boot.upgrade_dumped"))
-        end
-        return
-    end
-    if lower == "stats" then
-        if StockPiler.SeedMap and StockPiler.SeedMap.DumpCraftCycleStats then
-            StockPiler.SeedMap.DumpCraftCycleStats(function(msg) EmitLog(msg) end)
-            Print(T("boot.stats_dumped"))
-        else
-            EmitLog("stats| craft-cycle dump unavailable")
-            Print(T("boot.stats_dumped"))
-        end
-        return
-    end
-    if lower == "stats clear" then
-        local SkillUp = StockPiler.SkillUp
-        if SkillUp and SkillUp.ClearRates and SkillUp.ClearRates() then
-            EmitLog("stats| skill-up rates cleared")
-            Print(T("boot.stats_cleared"))
-        else
-            EmitLog("stats| clear unavailable")
-            Print(T("boot.unknown_cmd"))
-        end
-        return
-    end
-    if lower == "bags" or lower == "bags force" then
-        if StockPiler.BagAdapter and StockPiler.BagAdapter.Dump then
-            local force = string.find(lower, "force", 1, true) ~= nil
-            StockPiler.BagAdapter.Dump(function(msg) EmitLog(msg) end, { force = force })
-            Print(T("boot.bags_dumped"))
-        elseif StockPiler.Inventory and StockPiler.Inventory.RefreshAllIfNeeded then
-            StockPiler.Inventory.RefreshAllIfNeeded({ force = true })
-            Print(T("boot.bags_dumped"))
-        end
-        return
-    end
-    -- /stp fingerprint <uidA> [uidB] - ProductKey + ProductMatches (butcher twin check).
-    local fpA, fpB = string.match(lower, "^fingerprint%s+(%d+)%s*(%d*)$")
-    if fpA then
-        if StockPiler.MaterialSpec and StockPiler.MaterialSpec.DumpFingerprintCompare then
-            StockPiler.MaterialSpec.DumpFingerprintCompare(
-                tonumber(fpA),
-                (fpB ~= nil and fpB ~= "") and tonumber(fpB) or nil,
-                function(msg) EmitLog(msg) end
-            )
-            Print(T("boot.fingerprint_dumped"))
-        end
-        return
-    end
-    if lower == "events on" then
-        SetEventTrace(true)
-        return
-    end
-    if lower == "events off" then
-        SetEventTrace(false)
-        return
-    end
-    if lower == "events dump" then
-        if StockPiler.Debug and StockPiler.Debug.DumpEventRing then
-            StockPiler.Debug.DumpEventRing(function(msg) EmitLog(msg) end)
-            Print(T("boot.events_dumped"))
-        end
-        return
-    end
-    if lower == "events" then
-        local s = StockPiler.Persistence.EnsureSettings()
-        Print(T("boot.event_trace", { state = OnOff(s.eventTrace == true) }))
-        return
-    end
-    if lower == "audit" or lower == "audit fix" then
-        DumpAudit(function(msg) EmitLog(msg) end, lower == "audit fix")
-        Print(T("boot.audit_dumped"))
-        return
-    end
-    if lower == "perf on" then
-        local perf = StockPiler.Perf
-        if perf and perf.SetEnabled then
-            perf.SetEnabled(true)
-        elseif perf and perf.Enable then
-            perf.Enable()
-        end
-        Print(T("boot.perf.on"))
-        return
-    end
-    if lower == "perf off" then
-        local perf = StockPiler.Perf
-        if perf and perf.SetEnabled then
-            perf.SetEnabled(false)
-        elseif perf and perf.Disable then
-            perf.Disable()
-        end
-        Print(T("boot.perf.off"))
-        return
-    end
-    if lower == "perf reset" then
-        local perf = StockPiler.Perf
-        if perf and perf.ResetReasonTally then
-            perf.ResetReasonTally()
-        end
-        if perf and type(perf._summary) == "table" then
-            perf._summary.spikes = 0
-            perf._summary.emptyTrail = 0
-        end
-        if perf and type(perf._trail) == "table" then
-            perf._trail = {}
-        end
-        Print(T("boot.perf.reset"))
-        return
-    end
-    if lower == "perf" or string.sub(lower, 1, 5) == "perf " then
-        if StockPiler.Perf and StockPiler.Perf.PrintSummary then
-            StockPiler.Perf.PrintSummary()
-        else
-            Print(T("boot.help.perf"))
-        end
-        return
-    end
-    if lower == "link" then
-        local RL = StockPiler.RecipeLink
-        if not RL then
-            Print(T("link.empty"))
-            return
-        end
-        local key = RL._lastShareKey
-        if key and RL.ShareWatchKey then
-            RL.ShareWatchKey(key)
-        else
-            Print(T("boot.link_usage"))
-        end
-        return
-    end
-    do
-        local applyArg = string.match(text, "^[Aa][Pp][Pp][Ll][Yy]%s+(.+)$")
-        if applyArg then
-            local RL = StockPiler.RecipeLink
-            if not (RL and RL.OpenApply) then
-                Print(T("link.bad_payload"))
-                return
-            end
-            RL.OpenApply(applyArg)
+    -- Argument commands, in the same order as the old if-chain.
+    local slashArgs = {
+        {
+            test = function(value)
+                return string.match(value, "^button%s+timer%s+(.+)$") ~= nil
+            end,
+            run = function(value)
+                local timerArg = string.match(value, "^button%s+timer%s+(.+)$")
+                timerArg = string.gsub(timerArg, "^%s+", "")
+                timerArg = string.gsub(timerArg, "%s+$", "")
+                local CraftButton = StockPiler.CraftButton
+                if not (CraftButton and CraftButton.SetShowTimer) then
+                    return
+                end
+                local on = nil
+                if timerArg == "on" or timerArg == "center" or timerArg == "centred" then
+                    on = true
+                elseif timerArg == "off" then
+                    on = false
+                end
+                if on == nil then
+                    Print(T("boot.button_timer_usage"))
+                    return
+                end
+                CraftButton.SetShowTimer(on)
+                Print(T("boot.button_timer", {
+                    state = on and T("boot.button_timer_on") or T("boot.button_timer_off"),
+                }))
+            end,
+        },
+        {
+            test = function(value)
+                return string.match(value, "^button%s+(.+)$") ~= nil
+            end,
+            run = function(value)
+                local buttonArg = string.match(value, "^button%s+(.+)$")
+                buttonArg = string.gsub(buttonArg, "^scale%s+", "")
+                if buttonArg == "reset" or buttonArg == "timer"
+                    or string.match(buttonArg, "^timer%s")
+                then
+                    return
+                end
+                SetCraftButtonScale(buttonArg)
+            end,
+        },
+        {
+            test = function(value)
+                return string.match(value, "^fingerprint%s+(%d+)%s*(%d*)$") ~= nil
+            end,
+            run = function(value)
+                local fpA, fpB = string.match(value, "^fingerprint%s+(%d+)%s*(%d*)$")
+                if StockPiler.MaterialSpec and StockPiler.MaterialSpec.DumpFingerprintCompare then
+                    StockPiler.MaterialSpec.DumpFingerprintCompare(
+                        tonumber(fpA),
+                        (fpB ~= nil and fpB ~= "") and tonumber(fpB) or nil,
+                        function(msg) EmitLog(msg) end
+                    )
+                    Print(T("boot.fingerprint_dumped"))
+                end
+            end,
+        },
+        {
+            -- #88: /stp perf <ms> sets the hitch threshold. Bare /stp perf stays above.
+            test = function(value)
+                return string.match(value, "^perf%s+(%d+)$") ~= nil
+            end,
+            run = function(value)
+                local ms = tonumber(string.match(value, "^perf%s+(%d+)$"))
+                local perf = StockPiler.Perf
+                local applied = ms
+                if perf and perf.SetFrameThreshold then
+                    applied = perf.SetFrameThreshold(ms) or ms
+                elseif perf and perf.SetThreshold then
+                    applied = perf.SetThreshold(ms) or ms
+                end
+                Print(T("boot.perf.threshold", { ms = tostring(applied) }))
+            end,
+        },
+        {
+            test = function(value)
+                return string.sub(value, 1, 5) == "perf "
+            end,
+            run = function()
+                if StockPiler.Perf and StockPiler.Perf.PrintSummary then
+                    StockPiler.Perf.PrintSummary()
+                else
+                    Print(T("boot.help.perf"))
+                end
+            end,
+        },
+        {
+            test = function(_, raw)
+                return string.match(raw, "^[Aa][Pp][Pp][Ll][Yy]%s+(.+)$") ~= nil
+            end,
+            run = function(_, raw)
+                local applyArg = string.match(raw, "^[Aa][Pp][Pp][Ll][Yy]%s+(.+)$")
+                local RL = StockPiler.RecipeLink
+                if not (RL and RL.OpenApply) then
+                    Print(T("link.bad_payload"))
+                    return
+                end
+                RL.OpenApply(applyArg)
+            end,
+        },
+    }
+    for i = 1, #slashArgs do
+        local cmd = slashArgs[i]
+        if cmd.test(lower, text) then
+            cmd.run(lower, text)
             return
         end
     end

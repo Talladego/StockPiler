@@ -277,12 +277,12 @@
                 </Button>
                 <Button name="$parentSortRecipes" inherits="StockPiler_StaticHeader">
                     <Size>
-                        <AbsPoint x="72" y="28" />
+                        <AbsPoint x="76" y="28" />
                     </Size>
                     <TextOffset x="4" y="4" />
                     <Anchors>
                         <Anchor point="topleft" relativePoint="topleft">
-                            <AbsPoint x="860" y="132" />
+                            <AbsPoint x="856" y="132" />
                         </Anchor>
                     </Anchors>
                 </Button>
