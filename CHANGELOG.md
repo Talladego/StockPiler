@@ -18,7 +18,6 @@ Newest sections first. The release workflow reads the `## X.Y.Z` section for the
 - The craft button tip stays beside the button when you make the button larger.
 - Switching to Plants shows the plants that match the filter you set.
 - The brew tip names the recipe on the board, not a different recipe for the same potion.
-- AutoBrew picks the exact stabilizer and extender your recipe uses when similar ingredients are in your bags.
 - StockPiler tells you in chat when it can't find an extender for a brew.
 - Bug fixes.
 - Performance improvements.

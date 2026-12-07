@@ -740,8 +740,6 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved, craftS
     local bestIsCraft = false
     local bestIsGrowable = false
     local bestIsPlayerBound = false
-    local bestIsExemplar = false
-    local wantExemplar = tonumber(exemplarUid) or 0
 
     local function consider(bagSlot, item, bagType, isCraft)
         if type(item) ~= "table" or (tonumber(bagSlot) or 0) <= 0 then
@@ -792,18 +790,12 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved, craftS
         local growable = itemIsGrowable(item)
         -- Bound to Player (boundToPlayer). Spend that stack before an unbound twin.
         local playerBound = item.boundToPlayer == true
-        local isExemplar = wantExemplar > 0 and uid == wantExemplar
         local take = false
         if bestSlot <= 0 then
             take = true
         elseif playerBound and not bestIsPlayerBound then
             take = true
         elseif (not playerBound) and bestIsPlayerBound then
-            take = false
-        elseif isExemplar and not bestIsExemplar then
-            -- The recipe's own item beats a fingerprint twin (resin vs goldweed).
-            take = true
-        elseif (not isExemplar) and bestIsExemplar then
             take = false
         elseif preferNonGrowable and (not growable) and bestIsGrowable then
             -- Spend butcher/vendor twins before cult plants (bonus stock).
@@ -826,7 +818,6 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved, craftS
             bestIsCraft = isCraft == true
             bestIsGrowable = growable == true
             bestIsPlayerBound = playerBound == true
-            bestIsExemplar = isExemplar == true
         end
     end
 
