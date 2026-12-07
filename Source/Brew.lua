@@ -78,6 +78,27 @@ local function LogBrew(msg)
     end
 end
 
+--- One chat line per brew attempt when the extender is not in the bags.
+local function NoteMissingExtender(role)
+    if tostring(role or "") ~= "extender" then
+        return
+    end
+    local job = Brew._job
+    if type(job) == "table" then
+        if job._toldMissingExtender == true then
+            return
+        end
+        job._toldMissingExtender = true
+    elseif Brew._toldMissingExtender == true then
+        return
+    end
+    Brew._toldMissingExtender = true
+    LogBrew("load miss extender")
+    if StockPiler.T and StockPiler.Debug and StockPiler.Debug.Notify then
+        StockPiler.Debug.Notify(StockPiler.T("brew.missing_extender"))
+    end
+end
+
 local function AA()
     return StockPiler.ApothecaryAdapter
 end
@@ -616,18 +637,23 @@ local function BrewRespectGrowReserve()
 end
 
 --- Same slot gate as a manual Apothecary drop. Bonus-thin copies stay eligible.
-local function WindowAcceptsBrewItem(item, wantSpec)
+--- craftSlot is the step's real slot. Without it, container is 0, main is 1,
+--- and other roles fall back to the first ingredient slot.
+local function WindowAcceptsBrewItem(item, wantSpec, craftSlot)
     local AA = StockPiler.ApothecaryAdapter
     if not (AA and AA.ItemIsAllowedInSlot) or type(item) ~= "table" then
         return true
     end
-    local role = type(wantSpec) == "table" and tostring(wantSpec.role or "") or ""
-    local slotType = type(wantSpec) == "table" and tonumber(wantSpec.slotType) or 0
-    local craftSlot = 2
-    if role == "container" or slotType == 5 or slotType == 6 then
-        craftSlot = 0
-    elseif role == "main" or slotType == 2 then
-        craftSlot = 1
+    craftSlot = tonumber(craftSlot)
+    if craftSlot == nil then
+        local role = type(wantSpec) == "table" and tostring(wantSpec.role or "") or ""
+        local slotType = type(wantSpec) == "table" and tonumber(wantSpec.slotType) or 0
+        craftSlot = 2
+        if role == "container" or slotType == 5 or slotType == 6 then
+            craftSlot = 0
+        elseif role == "main" or slotType == 2 then
+            craftSlot = 1
+        end
     end
     return AA.ItemIsAllowedInSlot(item, craftSlot) == true
 end
@@ -637,7 +663,7 @@ end
 --- Incomplete mains: prefer boundUid, else ProductMatches twins. Rejects seeds.
 --- `reserved` tracks qty already claimed by earlier load steps (same bag slot).
 --- Future UI toggle: Persistence brewPreferNonGrowableFirst (default on).
-local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved)
+local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved, craftSlot)
     local MS = StockPiler.MaterialSpec
     local SM = StockPiler.SeedMap
     local BA = StockPiler.BagAdapter
@@ -701,7 +727,7 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved)
             if bagSlot and bagSlot > 0 then
                 local live = tonumber(item and (item.stackCount or item.stackcount)) or 1
                 if availQty(bagType, bagSlot, live) >= 1
-                    and WindowAcceptsBrewItem(item, wantSpec)
+                    and WindowAcceptsBrewItem(item, wantSpec, craftSlot)
                 then
                     fallbackSlot, fallbackItem, fallbackType, fallbackUid = bagSlot, item, bagType, bound
                 end
@@ -714,6 +740,8 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved)
     local bestIsCraft = false
     local bestIsGrowable = false
     local bestIsPlayerBound = false
+    local bestIsExemplar = false
+    local wantExemplar = tonumber(exemplarUid) or 0
 
     local function consider(bagSlot, item, bagType, isCraft)
         if type(item) ~= "table" or (tonumber(bagSlot) or 0) <= 0 then
@@ -758,18 +786,24 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved)
         if uid > 0 and Brew.IsRejectedCraftUid and Brew.IsRejectedCraftUid(uid) == true then
             return
         end
-        if WindowAcceptsBrewItem(item, wantSpec) ~= true then
+        if WindowAcceptsBrewItem(item, wantSpec, craftSlot) ~= true then
             return
         end
         local growable = itemIsGrowable(item)
         -- Bound to Player (boundToPlayer). Spend that stack before an unbound twin.
         local playerBound = item.boundToPlayer == true
+        local isExemplar = wantExemplar > 0 and uid == wantExemplar
         local take = false
         if bestSlot <= 0 then
             take = true
         elseif playerBound and not bestIsPlayerBound then
             take = true
         elseif (not playerBound) and bestIsPlayerBound then
+            take = false
+        elseif isExemplar and not bestIsExemplar then
+            -- The recipe's own item beats a fingerprint twin (resin vs goldweed).
+            take = true
+        elseif (not isExemplar) and bestIsExemplar then
             take = false
         elseif preferNonGrowable and (not growable) and bestIsGrowable then
             -- Spend butcher/vendor twins before cult plants (bonus stock).
@@ -792,6 +826,7 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved)
             bestIsCraft = isCraft == true
             bestIsGrowable = growable == true
             bestIsPlayerBound = playerBound == true
+            bestIsExemplar = isExemplar == true
         end
     end
 
@@ -1671,6 +1706,7 @@ local function BeginLoadJob(row, source)
             i, tostring(s.role), tostring(s.uid or s.uniqueID), tostring(s.craftingSlot)
         ))
     end
+    Brew._toldMissingExtender = nil
     Brew._job = {
         phase = "reset",
         row = row,
@@ -2010,12 +2046,15 @@ local function AdvanceLoadJob()
                     then
                         want = StockPiler.RecipeSpec.ResolveSlotSpec(pre)
                     end
-                    local bagSlot, _, bagType = FindCraftingBagItemBySpec(want, exemplarUid, reserved)
+                    local bagSlot, _, bagType = FindCraftingBagItemBySpec(
+                        want, exemplarUid, reserved, pre.craftingSlot
+                    )
                     if not (bagSlot > 0) then
                         LogBrew(string.format(
                             "load preflight-miss role=%s exemplar=%s - abort before AddItem",
                             tostring(pre.role), tostring(exemplarUid)
                         ))
+                        NoteMissingExtender(pre.role)
                         AbortIncompleteLoad("preflight-miss-" .. tostring(pre.role or "?"))
                         return false
                     end
@@ -2180,7 +2219,9 @@ local function AdvanceLoadJob()
         if type(job.reserved) ~= "table" then
             job.reserved = {}
         end
-        local bagSlot, item, bagType, matchedUid = FindCraftingBagItemBySpec(want, exemplarUid, job.reserved)
+        local bagSlot, item, bagType, matchedUid = FindCraftingBagItemBySpec(
+            want, exemplarUid, job.reserved, StepCraftSlot(slot)
+        )
         if bagSlot > 0 and a.AddItemToCrafting then
             local craftSlot = StepCraftSlot(slot)
             local added = a.AddItemToCrafting(craftSlot, bagSlot, bagType, item)
@@ -2216,6 +2257,7 @@ local function AdvanceLoadJob()
                 "load miss role=%s exemplar=%s - abort exact recipe load",
                 tostring(slot.role), tostring(exemplarUid)
             ))
+            NoteMissingExtender(slot.role)
             AbortIncompleteLoad("load-miss-" .. tostring(slot.role or "?"))
             return false
         end

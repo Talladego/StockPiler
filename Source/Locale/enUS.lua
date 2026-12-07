@@ -410,6 +410,7 @@ StockPiler.Locale.Packs[LANG] = {
     ["craft.bad_seed_generate_alt"] = L"seed couldn't be generated",
     ["craft.add_main"] = L"add main ingredient before",
     ["grow.plant_stalled"] = L"Plot {plot} stopped planting after the seed did not take.",
+    ["brew.missing_extender"] = L"Can't find an extender for this brew.",
     ["brew.outcome_ok"] = L"<icon10985> Brewed {name} x{count}.",
     ["brew.outcome_fail"] = L"<icon10985> Failed - {name}.",
     ["brew.potion_fallback"] = L"potion",

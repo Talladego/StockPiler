@@ -479,6 +479,111 @@ StockPiler.PlanSnapshot = {
 local after = Brew.PickReadyWatch()
 eq(after, practice, "practice brewing still runs once the watch is stocked")
 
+-- Same fingerprint as Majestic Goldweed, smaller stack, non-recipe twin.
+-- Old ranking spends the non-growable / smaller twin first. The recipe uid wins.
+slots[13] = bagItem(RESIN, "Pristine Arboreal Resin", CIT.GOLDWEED, {
+    [B.STABILITY] = 10,
+    [B.MULTIPLIER] = 1,
+}, 1)
+local twinStab, twinExt
+if type(job) == "table" and type(job.slots) == "table" then
+    for i = 1, #job.slots do
+        local step = job.slots[i]
+        if type(step) == "table" and tostring(step.role) == "stabilizer" and not twinStab then
+            twinStab = chosen(step)
+        elseif type(step) == "table" and tostring(step.role) == "extender" and not twinExt then
+            twinExt = chosen(step)
+        end
+    end
+end
+eq(twinStab, GOLD,
+    "fingerprint twin loses to the recipe stabilizer (Goldweed, not resin)")
+eq(twinExt, GOB,
+    "extender stays Gobswort when a stabilizer twin is also in the bag")
+slots[13] = nil
+
+local slotCalls = {}
+local prevAllowed = StockPiler.ApothecaryAdapter.ItemIsAllowedInSlot
+StockPiler.ApothecaryAdapter.ItemIsAllowedInSlot = function(item, craftSlot)
+    slotCalls[#slotCalls + 1] = {
+        uid = type(item) == "table" and tonumber(item.uniqueID) or 0,
+        slot = craftSlot,
+    }
+    return prevAllowed(item, craftSlot)
+end
+local stabStep, extStep
+if type(job) == "table" and type(job.slots) == "table" then
+    for i = 1, #job.slots do
+        local step = job.slots[i]
+        if type(step) == "table" and tostring(step.role) == "stabilizer" and not stabStep then
+            stabStep = step
+        elseif type(step) == "table" and tostring(step.role) == "extender" and not extStep then
+            extStep = step
+        end
+    end
+end
+Brew.FindCraftingBagItemBySpec(stabStep and stabStep.spec, GOLD, {}, 2)
+Brew.FindCraftingBagItemBySpec(extStep and extStep.spec, GOB, {}, 3)
+local sawStabSlot, sawExtSlot = false, false
+for i = 1, #slotCalls do
+    local call = slotCalls[i]
+    if call.uid == GOLD and call.slot == 2 then
+        sawStabSlot = true
+    end
+    if call.uid == GOB and call.slot == 3 then
+        sawExtSlot = true
+    end
+end
+eq(sawStabSlot, true, "stabilizer is checked against its own craft slot")
+eq(sawExtSlot, true, "extender is checked against its own craft slot")
+StockPiler.ApothecaryAdapter.ItemIsAllowedInSlot = prevAllowed
+
+local notices = {}
+DoesWindowExist = function()
+    return false
+end
+StockPiler.T = function(key)
+    return key
+end
+StockPiler.Debug = {
+    LogOp = function() end,
+    Notify = function(msg)
+        notices[#notices + 1] = tostring(msg)
+    end,
+}
+local function extenderJob(told)
+    return {
+        phase = "load",
+        index = 1,
+        recipe = recipe,
+        slots = {
+            {
+                role = "extender",
+                uniqueID = GOB,
+                spec = recipe.slots[4],
+                craftingSlot = 3,
+            },
+        },
+        reserved = {},
+        _toldMissingExtender = told,
+    }
+end
+local savedSlots = slots
+slots = {}
+Brew._job = extenderJob(nil)
+Brew._toldMissingExtender = nil
+Brew.Tick()
+eq(#notices, 1, "a missing extender prints one chat line")
+eq(notices[1], "brew.missing_extender", "the chat line uses the locale token")
+Brew._job = extenderJob(true)
+Brew.Tick()
+eq(#notices, 1, "the missing-extender line is not repeated in the same attempt")
+Brew._toldMissingExtender = nil
+Brew._job = extenderJob(nil)
+Brew.Tick()
+eq(#notices, 2, "the next brew attempt can say the extender is missing again")
+slots = savedSlots
+
 if failures > 0 then
     io.stderr:write(string.format("%d/%d checks failed\n", failures, checks))
     os.exit(1)
