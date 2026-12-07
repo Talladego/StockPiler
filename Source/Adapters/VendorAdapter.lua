@@ -163,7 +163,7 @@ local function LearnVendorRows(list)
             added = added + 1
         end
         if cost > 0 and StockPiler.Knowledge and StockPiler.Knowledge.RememberVendorCost then
-            StockPiler.Knowledge.RememberVendorCost(uid, cost)
+            StockPiler.Knowledge.RememberVendorCost(uid, cost, { silent = true })
         end
     end
     local n = 0

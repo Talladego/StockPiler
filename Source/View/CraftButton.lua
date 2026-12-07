@@ -905,6 +905,11 @@ function Button.ApplyScale()
         return
     end
     local scale = Button.GetScale()
+    local uiScale = UiScale()
+    local scaleKey = tostring(scale) .. ":" .. tostring(uiScale)
+    if scaleKey == Button._appliedScaleKey then
+        return
+    end
     -- WindowSetScale is absolute and already includes InterfaceCore.GetScale.
     -- craftButtonScale is the 0.50-2.00 multiplier on top of that.
     if type(WindowSetDimensions) == "function" then
@@ -914,7 +919,7 @@ function Button.ApplyScale()
         end
     end
     if type(WindowSetScale) == "function" then
-        WindowSetScale(WIN, scale * UiScale())
+        WindowSetScale(WIN, scale * uiScale)
     end
     if DoesWindowExist(FRAME_WIN) and type(DynamicImageSetTextureScale) == "function" then
         DynamicImageSetTextureScale(FRAME_WIN, BASE_FRAME / FRAME_SLICE)
@@ -929,6 +934,7 @@ function Button.ApplyScale()
     -- Larger scale can push a near-edge button partly off-screen.
     Button.ClampToScreen()
     SyncLayoutEditorChrome()
+    Button._appliedScaleKey = scaleKey
 end
 
 --- Growing harvest pie + lit icon. Brew / ready / idle leave the pie off.
