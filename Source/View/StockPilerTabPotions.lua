@@ -411,7 +411,7 @@ end
 
 --- Structural cache only. Bag snaps update Have via PatchLiveHave so a tab
 --- switch after inventory churn does not rebuild fingerprint stats for every row.
-local function PotionListCacheKey(effectFilter)
+local function PotionListCacheKey()
     local know = 0
     local watch = 0
     if StockPiler.Knowledge and StockPiler.Knowledge.GetGen then
@@ -428,9 +428,10 @@ local function PotionListCacheKey(effectFilter)
     if StockPiler.RecipeSpec and StockPiler.RecipeSpec.GetRecipeDisplayGen then
         display = tonumber(StockPiler.RecipeSpec.GetRecipeDisplayGen()) or 0
     end
+    -- Effect filter is applied while reading the cache, so it is not part of
+    -- the key. Changing only the effect filter must not rebuild every row.
     return tostring(know) .. ":" .. tostring(watch)
         .. ":" .. tostring(stats) .. ":" .. tostring(display)
-        .. ":" .. tostring(effectFilter or "")
 end
 
 local function BuildVisibleList()
@@ -441,7 +442,7 @@ local function BuildVisibleList()
     local nameFilter = s.potionNameFilter or ""
     local effectFilter = s.potionEffectFilter or ""
     local rows = {}
-    local cacheKey = PotionListCacheKey(effectFilter)
+    local cacheKey = PotionListCacheKey()
     if StockPilerTabPotions._builtKey == cacheKey
         and type(StockPilerTabPotions._builtRows) == "table"
     then
@@ -729,9 +730,7 @@ function StockPilerTabPotions.PaintTabSwitch()
         SyncEffectComboSelection()
     end
     UpdateSortHeaders()
-    local s = GetSettings()
-    local effectFilter = (type(s) == "table" and s.potionEffectFilter) or ""
-    local cacheKey = PotionListCacheKey(effectFilter)
+    local cacheKey = PotionListCacheKey()
     local listData = StockPilerTabPotions.listData
     local listCount = type(listData) == "table" and #listData or 0
     local indices = SPTabPotionsList and SPTabPotionsList.PopulatorIndices

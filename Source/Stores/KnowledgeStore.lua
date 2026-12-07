@@ -216,7 +216,7 @@ function Know.VendorCosts()
 end
 
 --- Persist brass unit cost for a vendor/craft mat uid (last seen or last paid).
-function Know.RememberVendorCost(uid, costBrass)
+function Know.RememberVendorCost(uid, costBrass, opts)
     uid = tonumber(uid) or 0
     local cost = math.max(0, math.floor(tonumber(costBrass) or 0))
     if uid <= 0 or cost <= 0 then
@@ -231,6 +231,10 @@ function Know.RememberVendorCost(uid, costBrass)
         return false
     end
     costs[key] = cost
+    -- Batch learns pass silent and touch once after the whole vendor list.
+    if type(opts) == "table" and opts.silent == true then
+        return true
+    end
     if Know.Touch then
         Know.Touch("vendor-cost")
     end

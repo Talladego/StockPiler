@@ -1318,7 +1318,36 @@ function Sch.BuySkippedThisFrame()
     return Sch._skipBuyThisFrame == true
 end
 
+local function Quiet(name, fn)
+    local Util = StockPiler.Util
+    if Util and Util.TryCallQuiet then
+        Util.TryCallQuiet(name, fn)
+        return
+    end
+    pcall(fn)
+end
+
+local function PollBuyPresence()
+    if StockPiler.Buy and StockPiler.Buy.PollStorePresence then
+        StockPiler.Buy.PollStorePresence()
+    end
+end
+
+local function PollGrowExpire()
+    if StockPiler.Grow and StockPiler.Grow.ExpireStalePending then
+        StockPiler.Grow.ExpireStalePending()
+    end
+end
+
+local function PollBrewUpdate()
+    local Brew = StockPiler.Brew
+    if Brew and Brew.OnUpdate then
+        Brew.OnUpdate(Sch._onUpdateDt)
+    end
+end
+
 function Sch.OnUpdate(timeElapsed)
+    Sch._onUpdateDt = timeElapsed
     local plantFrame = Sch._armPlantNext == true
     if plantFrame then
         Sch._armPlantNext = false
@@ -1330,41 +1359,21 @@ function Sch.OnUpdate(timeElapsed)
     local now = Now()
     local pollSec = tonumber(Sch.POLL_SEC) or 0.25
     local pollDue = now <= 0 or (now - (tonumber(Sch._pollAt) or 0) >= pollSec)
-    local function Quiet(name, fn)
-        local Util = StockPiler.Util
-        if Util and Util.TryCallQuiet then
-            Util.TryCallQuiet(name, fn)
-            return
-        end
-        pcall(fn)
-    end
     if pollDue then
         Sch._pollAt = now
-        Quiet("buy-poll", function()
-            if StockPiler.Buy and StockPiler.Buy.PollStorePresence then
-                StockPiler.Buy.PollStorePresence()
-            end
-        end)
-        Quiet("grow-expire", function()
-            if StockPiler.Grow and StockPiler.Grow.ExpireStalePending then
-                StockPiler.Grow.ExpireStalePending()
-            end
-        end)
+        Quiet("buy-poll", PollBuyPresence)
+        Quiet("grow-expire", PollGrowExpire)
     end
     local Brew = StockPiler.Brew
     if Brew and Brew.OnUpdate then
         local loadJob = Brew.IsLoadJobActive and Brew.IsLoadJobActive() == true
         if loadJob then
-            Quiet("brew-update", function()
-                Brew.OnUpdate(timeElapsed)
-            end)
+            Quiet("brew-update", PollBrewUpdate)
         else
             local brewDue = now <= 0 or (now - (tonumber(Sch._brewLightAt) or 0) >= pollSec)
             if brewDue then
                 Sch._brewLightAt = now
-                Quiet("brew-update", function()
-                    Brew.OnUpdate(timeElapsed)
-                end)
+                Quiet("brew-update", PollBrewUpdate)
             end
         end
     end
