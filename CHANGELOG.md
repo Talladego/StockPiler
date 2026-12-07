@@ -8,7 +8,7 @@ Newest sections first. The release workflow reads the `## X.Y.Z` section for the
 - The Craft button no longer asks you to step in while a plant is still being refined.
 - After you brew, the Craftable count drops by the number of potions the recipe makes.
 - If the vendor refuses one item, AutoBuy carries on with the rest and retries that item shortly after.
-- AutoBrew now uses the extenders and stabilizers your recipe asks for instead of swapping in other ingredients.
+- AutoBrew no longer switches to practice brews while a watched potion it can brew still needs restocking.
 - Bug fixes.
 - Performance improvements.
 

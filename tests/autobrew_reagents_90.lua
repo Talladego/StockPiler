@@ -361,9 +361,9 @@ if type(job) == "table" and type(job.slots) == "table" then
     end
 end
 
--- Suspects B and C do not misfire on this recipe: the steps above keep
--- Gobswort, and the bag pick is Goldweed. Suspect A does. While this watch
--- is still short, AutoBrew must not load the practice board (resin, no extender).
+-- The watched recipe itself keeps Gobswort and Goldweed. Practice brewing
+-- waits only while that watch can be brewed now (craftable from the bags,
+-- or the early-load rule). A short watch with nothing craftable does not.
 local practice = {
     skillUp = true,
     uniqueID = 0,
@@ -412,8 +412,8 @@ StockPiler.SkillUp = {
         return practice
     end,
 }
-local function watchRow(have, statusKey)
-    return {
+local function watchRow(have, statusKey, extra)
+    local row = {
         id = "watch-discipline",
         potionKey = "uid:9001",
         potionRecipeKey = "uid:9001",
@@ -427,6 +427,12 @@ local function watchRow(have, statusKey)
         statusKey = statusKey,
         recipe = recipe,
     }
+    if type(extra) == "table" then
+        for k, v in pairs(extra) do
+            row[k] = v
+        end
+    end
+    return row
 end
 StockPiler.Inventory.CountByUid = function(uid)
     if tonumber(uid) == 9001 then
@@ -440,11 +446,27 @@ end
 StockPiler._potionHave = 0
 StockPiler.PlanSnapshot = {
     Get = function()
-        return { rows = { watchRow(0, "restocking") } }
+        return { rows = { watchRow(0, "restocking", { craftable = 2 }) } }
     end,
 }
 local picked = Brew.PickReadyWatch()
-eq(picked, nil, "a watch that still needs potions is not replaced by the practice board")
+eq(picked, nil, "a short watch with mats in the bags is not replaced by the practice board")
+
+StockPiler.PlanSnapshot = {
+    Get = function()
+        return { rows = { watchRow(0, "restocking", { craftable = 0 }) } }
+    end,
+}
+eq(Brew.PickReadyWatch(), practice,
+    "a short watch with nothing craftable still lets practice run")
+
+StockPiler.PlanSnapshot = {
+    Get = function()
+        return { rows = { watchRow(0, "restocking", { craftable = 0, craftableSafe = true }) } }
+    end,
+}
+eq(Brew.PickReadyWatch(), nil,
+    "a short watch that can load early still blocks practice")
 
 StockPiler._potionHave = 10
 StockPiler.PlanSnapshot = {
