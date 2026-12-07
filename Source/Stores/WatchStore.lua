@@ -48,12 +48,49 @@ function Watch.GetCharacterKey()
     return "_default"
 end
 
-function Watch.GetWatches()
-    local row = CharacterRow(true)
+local function CopyWatch(watch)
+    local copy = {}
+    if type(watch) ~= "table" then
+        return copy
+    end
+    for k, v in pairs(watch) do
+        copy[k] = v
+    end
+    return copy
+end
+
+local function CopyWatchMap(watches)
+    local out = {}
+    if type(watches) ~= "table" then
+        return out
+    end
+    for k, v in pairs(watches) do
+        if type(v) == "table" then
+            out[k] = CopyWatch(v)
+        end
+    end
+    return out
+end
+
+--- Saved map. Writers inside this file use this. GetWatches returns a copy.
+local function LiveWatches()
+    local row = CharacterRow(false)
     if type(row) ~= "table" or type(row.watches) ~= "table" then
-        return {}
+        return nil
     end
     return row.watches
+end
+
+local function LivePlantWatches()
+    local row = CharacterRow(false)
+    if type(row) ~= "table" or type(row.plantWatches) ~= "table" then
+        return nil
+    end
+    return row.plantWatches
+end
+
+function Watch.GetWatches()
+    return CopyWatchMap(LiveWatches())
 end
 
 local function DefaultWatch()
@@ -70,7 +107,7 @@ function Watch.ResolveWatchEntry(recipeKey)
     if key == "" then
         return nil, nil
     end
-    local watches = Watch.GetWatches()
+    local watches = LiveWatches()
     if type(watches) ~= "table" then
         return nil, nil
     end
@@ -183,7 +220,7 @@ end
 function Watch.GetWatch(recipeKey)
     local watch = select(1, Watch.ResolveWatchEntry(recipeKey))
     if type(watch) == "table" then
-        return watch
+        return CopyWatch(watch)
     end
     return DefaultWatch()
 end
@@ -243,7 +280,7 @@ function Watch.GetPriorityTier(recipeKey)
 end
 
 function Watch.ClampAllPriorityTiers()
-    local watches = Watch.GetWatches()
+    local watches = LiveWatches()
     local n = Watch.CountEnabled()
     if type(watches) ~= "table" then
         return
@@ -267,7 +304,7 @@ end
 
 --- Remap enabled tiers to dense 1..K preserving shared groups and relative order.
 function Watch.DensifyPriorityTiers()
-    local watches = Watch.GetWatches()
+    local watches = LiveWatches()
     if type(watches) ~= "table" then
         return
     end
@@ -363,9 +400,9 @@ function Watch.MigratePriorityTiersIfNeeded()
 end
 
 function Watch.SetPriorityTier(recipeKey, tier)
-    local watch = Watch.EnsureWatch(recipeKey)
+    local watch = select(1, Watch.ResolveWatchEntry(recipeKey))
     if type(watch) ~= "table" or watch.enabled ~= true then
-        return watch
+        return Watch.GetWatch(recipeKey)
     end
     local n = Watch.CountEnabled()
     if n < 1 then
@@ -644,7 +681,7 @@ function Watch.DisableOverSkillWatches(opts)
     local apoHave = Caps and Caps.GetApoSkill and tonumber(Caps.GetApoSkill()) or 0
     local cultHave = Caps and Caps.GetCultSkill and tonumber(Caps.GetCultSkill()) or 0
     local disabledN = 0
-    local watches = Watch.GetWatches and Watch.GetWatches() or nil
+    local watches = LiveWatches()
     if type(watches) == "table" and apoHave > 0 then
         for key, watch in pairs(watches) do
             if type(watch) == "table" and watch.enabled == true then
@@ -656,7 +693,7 @@ function Watch.DisableOverSkillWatches(opts)
             end
         end
     end
-    local plants = Watch.GetPlantWatches and Watch.GetPlantWatches() or nil
+    local plants = LivePlantWatches()
     if type(plants) == "table" and cultHave > 0 then
         for key, watch in pairs(plants) do
             if type(watch) == "table" and watch.enabled == true then
@@ -781,7 +818,7 @@ function Watch.ScrubPotionRecipeWatch(outputUid, recipeSpecKey)
     if outputUid > 0 and recipeSpecKey ~= "" and RS and RS.PotionRecipeKey then
         watchKey = RS.PotionRecipeKey(outputUid, recipeSpecKey)
     end
-    local watches = Watch.GetWatches and Watch.GetWatches() or nil
+    local watches = LiveWatches()
     if type(watches) ~= "table" then
         return watchKey
     end
@@ -1002,14 +1039,7 @@ function Watch.ParsePlantKey(key)
 end
 
 function Watch.GetPlantWatches()
-    local row = CharacterRow(true)
-    if type(row) ~= "table" then
-        return {}
-    end
-    if type(row.plantWatches) ~= "table" then
-        row.plantWatches = {}
-    end
-    return row.plantWatches
+    return CopyWatchMap(LivePlantWatches())
 end
 
 local function DefaultPlantWatch()
@@ -1029,7 +1059,7 @@ function Watch.GetPlantWatch(plantKey)
     if type(watch) ~= "table" then
         return DefaultPlantWatch()
     end
-    return watch
+    return CopyWatch(watch)
 end
 
 function Watch.EnsurePlantWatch(plantKey, opts)
