@@ -20,11 +20,34 @@ function H.read(rel)
     return text
 end
 
-function H.load_module(rel)
+-- A split module's tail must load after the file that fills its private table.
+local TAIL = {
+    ["Source/Planner/Planner.lua"] = "Source/Planner/PlannerDump.lua",
+    ["Source/Knowledge/RecipeSpec.lua"] = "Source/Knowledge/RecipeSpecTail.lua",
+    ["Source/Knowledge/SeedMap.lua"] = "Source/Knowledge/SeedMapLadders.lua",
+    ["Source/View/StockPilerTabWatch.lua"] = "Source/View/StockPilerTabWatchTips.lua",
+}
+local PRE = {
+    ["Source/View/RecipeLink.lua"] = "Source/Knowledge/RecipeLinkCodec.lua",
+}
+
+local function load_one(rel)
     local path = H.root() .. "/" .. rel
     local text = H.read(rel)
     text = text:gsub('L"([^"]*)"', '"%1"')
     assert(loadstring(text, "@" .. path))()
+end
+
+function H.load_module(rel)
+    local pre = PRE[rel]
+    if pre ~= nil then
+        load_one(pre)
+    end
+    load_one(rel)
+    local tail = TAIL[rel]
+    if tail ~= nil then
+        load_one(tail)
+    end
 end
 
 function H.suite(name)

@@ -123,6 +123,7 @@ StockPiler = {
 
 load_module("Source/Knowledge/WaremuPlantSeeds.lua")
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 load_module("Source/UpgradeSeed.lua")
 local SM = StockPiler.SeedMap
 local US = StockPiler.UpgradeSeed
