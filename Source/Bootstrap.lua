@@ -664,6 +664,14 @@ function StockPiler.OnSlash(input)
     Print(T("boot.unknown_cmd"))
 end
 
+local function TrackBoot(token)
+    if token == nil then
+        return
+    end
+    StockPiler._bootBusTokens = StockPiler._bootBusTokens or {}
+    StockPiler._bootBusTokens[#StockPiler._bootBusTokens + 1] = token
+end
+
 local function ClearBootBusTokens()
     local Bus = StockPiler.EventBus
     local tokens = StockPiler._bootBusTokens
@@ -755,38 +763,38 @@ function StockPiler.Initialize()
     if Bus and Bus.Subscribe and E then
         if E.TRADE_SKILLS_CHANGED then
             if StockPiler.Ui and StockPiler.Ui.OnTradeSkillsChanged then
-                Bus.Subscribe(E.TRADE_SKILLS_CHANGED, StockPiler.Ui.OnTradeSkillsChanged)
+                TrackBoot(Bus.Subscribe(E.TRADE_SKILLS_CHANGED, StockPiler.Ui.OnTradeSkillsChanged))
             end
             if StockPiler.Grow and StockPiler.Grow.OnTradeSkillsChanged then
-                Bus.Subscribe(E.TRADE_SKILLS_CHANGED, StockPiler.Grow.OnTradeSkillsChanged)
+                TrackBoot(Bus.Subscribe(E.TRADE_SKILLS_CHANGED, StockPiler.Grow.OnTradeSkillsChanged))
             end
             if StockPiler.Scheduler and StockPiler.Scheduler.OnTradeSkillsChanged then
-                Bus.Subscribe(E.TRADE_SKILLS_CHANGED, StockPiler.Scheduler.OnTradeSkillsChanged)
+                TrackBoot(Bus.Subscribe(E.TRADE_SKILLS_CHANGED, StockPiler.Scheduler.OnTradeSkillsChanged))
             end
             if StockPiler.Planner and StockPiler.Planner.OnTradeSkillsChanged then
-                Bus.Subscribe(E.TRADE_SKILLS_CHANGED, StockPiler.Planner.OnTradeSkillsChanged)
+                TrackBoot(Bus.Subscribe(E.TRADE_SKILLS_CHANGED, StockPiler.Planner.OnTradeSkillsChanged))
             end
         end
         if E.CRAFT_CHAT then
             if StockPiler.SeedMap and StockPiler.SeedMap.OnCraftChat then
-                Bus.Subscribe(E.CRAFT_CHAT, StockPiler.SeedMap.OnCraftChat)
+                TrackBoot(Bus.Subscribe(E.CRAFT_CHAT, StockPiler.SeedMap.OnCraftChat))
             end
             if StockPiler.Grow and StockPiler.Grow.OnCraftChat then
-                Bus.Subscribe(E.CRAFT_CHAT, StockPiler.Grow.OnCraftChat)
+                TrackBoot(Bus.Subscribe(E.CRAFT_CHAT, StockPiler.Grow.OnCraftChat))
             end
             if StockPiler.BrewLearn and StockPiler.BrewLearn.OnCraftChat then
-                Bus.Subscribe(E.CRAFT_CHAT, StockPiler.BrewLearn.OnCraftChat)
+                TrackBoot(Bus.Subscribe(E.CRAFT_CHAT, StockPiler.BrewLearn.OnCraftChat))
             end
             if StockPiler.Brew and StockPiler.Brew.OnCraftChat then
-                Bus.Subscribe(E.CRAFT_CHAT, StockPiler.Brew.OnCraftChat)
+                TrackBoot(Bus.Subscribe(E.CRAFT_CHAT, StockPiler.Brew.OnCraftChat))
             end
         end
         if E.SESSION_SETTLED then
             if StockPiler.Ui and StockPiler.Ui.OnSessionSettled then
-                Bus.Subscribe(E.SESSION_SETTLED, StockPiler.Ui.OnSessionSettled)
+                TrackBoot(Bus.Subscribe(E.SESSION_SETTLED, StockPiler.Ui.OnSessionSettled))
             end
             if StockPilerWindow and StockPilerWindow.OnSessionSettled then
-                Bus.Subscribe(E.SESSION_SETTLED, StockPilerWindow.OnSessionSettled)
+                TrackBoot(Bus.Subscribe(E.SESSION_SETTLED, StockPilerWindow.OnSessionSettled))
             end
         end
     end
@@ -808,13 +816,9 @@ function StockPiler.Initialize()
     if Bus and Bus.Subscribe and E and E.VENDOR_UPDATED
         and StockPiler.Buy and StockPiler.Buy.OnStoreUpdated
     then
-        local token = Bus.Subscribe(E.VENDOR_UPDATED, function(payload)
+        TrackBoot(Bus.Subscribe(E.VENDOR_UPDATED, function(payload)
             StockPiler.Buy.OnStoreUpdated(type(payload) == "table" and payload or { refreshLists = true })
-        end)
-        if token then
-            StockPiler._bootBusTokens = StockPiler._bootBusTokens or {}
-            StockPiler._bootBusTokens[#StockPiler._bootBusTokens + 1] = token
-        end
+        end))
     end
     if StockPiler.Brew and StockPiler.Brew.RegisterEventHandlers then
         StockPiler.Brew.RegisterEventHandlers()
