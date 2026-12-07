@@ -367,12 +367,31 @@ function StockPiler.OnSlash(input)
         end
         return
     end
-    if lower == "help" then
-        PrintHelp()
-        return
-    end
-    if lower == "reset" then
-        ResetAllSettings()
+    -- Exact commands. Argument forms (button scale, fingerprint, apply, perf)
+    -- stay below this table.
+    local slashExact = {
+        help = function()
+            PrintHelp()
+        end,
+        reset = function()
+            ResetAllSettings()
+        end,
+        dumpall = function()
+            DumpAll()
+        end,
+        plan = function()
+            if StockPiler.Planner and StockPiler.Planner.Dump then
+                StockPiler.Planner.Dump(function(msg) EmitLog(msg) end)
+                Print(T("boot.plan_dumped"))
+            end
+        end,
+        mem = function()
+            DumpMem(function(msg) EmitLog(msg) end)
+            Print(T("boot.mem_dumped"))
+        end,
+    }
+    if slashExact[lower] then
+        slashExact[lower]()
         return
     end
     if lower == "debug" then
@@ -466,17 +485,6 @@ function StockPiler.OnSlash(input)
             SetCraftButtonScale(buttonArg)
             return
         end
-    end
-    if lower == "dumpall" then
-        DumpAll()
-        return
-    end
-    if lower == "plan" then
-        if StockPiler.Planner and StockPiler.Planner.Dump then
-            StockPiler.Planner.Dump(function(msg) EmitLog(msg) end)
-            Print(T("boot.plan_dumped"))
-        end
-        return
     end
     if lower == "watchplan" then
         if StockPiler.Planner and StockPiler.Planner.DumpWatchPlan then
@@ -615,11 +623,6 @@ function StockPiler.OnSlash(input)
     if lower == "events" then
         local s = StockPiler.Persistence.EnsureSettings()
         Print(T("boot.event_trace", { state = OnOff(s.eventTrace == true) }))
-        return
-    end
-    if lower == "mem" then
-        DumpMem(function(msg) EmitLog(msg) end)
-        Print(T("boot.mem_dumped"))
         return
     end
     if lower == "audit" or lower == "audit fix" then

@@ -3411,6 +3411,8 @@ function SM.BuildAllFamilyLadders()
     if VA ~= nil then
         vendorGen = tonumber(VA._matchIndexGen) or 0
     end
+    -- Bag and vendor events only change these generations. This read rebuilds
+    -- when the key differs. Nothing in the bag handler calls this function.
     local cacheKey = tostring(gen) .. ":" .. tostring(snap) .. ":" .. tostring(vendorGen)
     if type(SM._familyLadderCache) == "table" and SM._familyLadderCacheKey == cacheKey then
         return SM._familyLadderCache

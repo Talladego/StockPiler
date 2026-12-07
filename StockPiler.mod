@@ -47,6 +47,7 @@
             <File name="Source/Knowledge/RecipeSpec.lua" />
             <File name="Source/Stores/WatchStore.lua" />
             <File name="Source/Stores/InventoryStore.lua" />
+            <File name="Source/View/ItemTooltip.lua" />
             <File name="Source/Knowledge/BrewLearn.lua" />
             <File name="Source/Knowledge/WaremuPlantSeeds.lua" />
             <File name="Source/Knowledge/SeedMap.lua" />
@@ -65,6 +66,7 @@
             <File name="Source/Buy.lua" />
             <File name="Source/Macro/Macro.lua" />
             <File name="Source/Macro/CraftHarvestTimer.lua" />
+            <File name="Source/Knowledge/Catalog.lua" />
             <File name="Source/View/HarvestChrome.lua" />
             <File name="Source/View/HarvestTooltip.lua" />
             <File name="Source/View/BrewChrome.lua" />
@@ -72,7 +74,6 @@
             <File name="Source/View/CraftTooltip.lua" />
             <File name="Source/View/CraftButton.xml" />
             <File name="Source/View/CraftButton.lua" />
-            <File name="Source/View/Catalog.lua" />
             <File name="Source/View/ViewList.lua" />
             <File name="Source/View/RecipeTooltip.lua" />
             <File name="Source/View/RecipeLink.lua" />
