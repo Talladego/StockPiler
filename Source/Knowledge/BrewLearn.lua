@@ -430,6 +430,7 @@ function BL.ArmPendingFromLastBoard()
         fromSessionRecipe = BL._lastBoardFromSession == true,
         fromPerform = true,
         rearmed = true,
+        at = at,
     }
     return true
 end
@@ -504,6 +505,7 @@ function BL.BeginPendingCraft()
         skillUpOrigin = skillUpOrigin,
         fromSessionRecipe = fromSession,
         fromPerform = true,
+        at = NowSec(),
     }
     local frame = tonumber(StockPiler.FrameCounter) or 0
     if frame > 0 then
@@ -611,7 +613,16 @@ function BL.CompletePendingCraftLearn(opts)
                 end
             end
         end
-        if stale then
+        if stale or pending.rearmed == true then
+            BL._pendingCraft = nil
+            BL._lastBoardSkillUpOrigin = nil
+            return false
+        end
+        -- Bag has not caught up. Keep a fresh non-rearmed pending only.
+        -- A blind keep would teach the next brew the previous recipe.
+        local at = tonumber(pending.at) or tonumber(BL._lastBoardAt) or 0
+        local now = NowSec()
+        if at <= 0 or (now > 0 and (now - at) > BOARD_SNAPSHOT_TTL_SEC) then
             BL._pendingCraft = nil
             BL._lastBoardSkillUpOrigin = nil
         end

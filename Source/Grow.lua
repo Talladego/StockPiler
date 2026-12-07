@@ -3654,9 +3654,11 @@ function Grow.HarvestClick()
     if Perf and Perf.Begin then
         Perf.Begin("Grow.HarvestClick")
     end
-    Grow.ArmHarvestOpLock(Grow.HARVEST_OP_LOCK_SEC)
+    -- Prepare before the lock. Arming first makes PrepareHarvest refuse,
+    -- so the macro-miss fallback never harvests. The macro path is unchanged.
     local ok = Grow.PrepareHarvest(true)
     if ok then
+        Grow.ArmHarvestOpLock(Grow.HARVEST_OP_LOCK_SEC)
         local plotNum = tonumber(Grow._lastPreparedHarvestPlot) or 0
         local CA = StockPiler.CultivatorAdapter
         if CA and CA.HarvestPlot and plotNum > 0 then

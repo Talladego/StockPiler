@@ -5932,6 +5932,23 @@ end
 ----------------------------------------------------------------
 
 local function PublishPlan(plan, key, meta)
+    -- Gate rows before the snapshot and the plan event, so listeners do not
+    -- see a ready row that this publish is about to mark as needing skill.
+    local gated = false
+    if type(plan) == "table" and type(plan.rows) == "table" then
+        for i = 1, #plan.rows do
+            if RefreshRowSkillGate(plan.rows[i]) then
+                gated = true
+            end
+        end
+    end
+    if gated then
+        InvalidateFocusCaches("skill-gate")
+        local Brew = StockPiler.Brew
+        if Brew and Brew.InvalidateCanBrewCache then
+            Brew.InvalidateCanBrewCache()
+        end
+    end
     StampPlanTipPresentation(plan)
     local PS = StockPiler.PlanSnapshot
     if PS and PS.Set then
@@ -6064,7 +6081,6 @@ local function TryCheapRebuild()
     stale.cacheKey = key
     stale.builtAt = (type(GetGameTime) == "function" and GetGameTime()) or 0
     PublishPlan(stale, key, { cheap = true })
-    Planner.RefreshSkillGateStatuses()
     PerfEnd("Planner.CheapRebuild")
     return stale
 end
@@ -6123,7 +6139,6 @@ local function TryGardenPatch()
     stale.cacheKey = key
     stale.builtAt = (type(GetGameTime) == "function" and GetGameTime()) or 0
     PublishPlan(stale, key, { gardenPatch = true })
-    Planner.RefreshSkillGateStatuses()
     PerfEnd("Planner.GardenPatch")
     return stale
 end

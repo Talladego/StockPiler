@@ -1868,16 +1868,32 @@ function Refine.ExpireStuckOutstanding()
     if not RP or not RP.ExpireStuck then
         return false
     end
+    local before = {}
+    if RP.Snapshot then
+        local snap = RP.Snapshot()
+        if type(snap) == "table" then
+            for seedUid, outstanding in pairs(snap) do
+                seedUid = tonumber(seedUid) or 0
+                outstanding = tonumber(outstanding) or 0
+                if seedUid > 0 and outstanding > 0 then
+                    before[seedUid] = outstanding
+                end
+            end
+        end
+    end
     local changed = RP.ExpireStuck() == true
     if changed then
-        -- Arm cooldown when pending cleared with no delivery.
-        for plantUid, seedUid in pairs(Refine._pendingSeedByPlant) do
-            seedUid = tonumber(seedUid) or 0
+        -- Cooldown only the seed whose outstanding actually expired.
+        for seedUid, _ in pairs(before) do
             local outstanding = RP.GetOutstanding and RP.GetOutstanding(seedUid) or 0
             if outstanding <= 0 then
                 ArmSeedBufferFailCooldown(seedUid)
-                Refine._pendingByPlant[plantUid] = nil
-                Refine._pendingSeedByPlant[plantUid] = nil
+                for plantUid, mapped in pairs(Refine._pendingSeedByPlant) do
+                    if (tonumber(mapped) or 0) == seedUid then
+                        Refine._pendingByPlant[plantUid] = nil
+                        Refine._pendingSeedByPlant[plantUid] = nil
+                    end
+                end
             end
         end
         Refine.InvalidateIntentCache()
