@@ -1084,7 +1084,11 @@ function Button.OnLayoutEditingEnd()
         s.craftButtonScale = n
         s.craftBadgeScale = nil
     end
+    -- ApplyScale skips when the editor did not resize. ClampToScreen no-ops
+    -- while editing, so a drag with no scale change still needs a clamp now.
     Button.ApplyScale()
+    Button.ClampToScreen()
+    SyncLayoutEditorChrome()
 end
 
 --- Bind PERFORM_CRAFTING on this button (same as StockPilerWindowHarvest).
@@ -1393,6 +1397,7 @@ local function GuardLayoutCallback(context, fn)
 end
 
 function Button.Initialize()
+    Button._appliedScaleKey = nil
     if _initialized then
         SubscribeCraftPerformed()
         Button.ApplyVisibility()
@@ -1478,6 +1483,7 @@ function Button.Initialize()
 end
 
 function Button.Shutdown()
+    Button._appliedScaleKey = nil
     SetHarvestGameAction(false)
     ClearGrowCooldown(false)
     StopReadyFlash()
