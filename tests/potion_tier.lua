@@ -88,6 +88,7 @@ load_module("Source/Knowledge/MaterialSpec.lua")
 load_module("Source/Knowledge/MaterialExceptions.lua")
 load_module("Source/Knowledge/Items.lua")
 load_module("Source/Knowledge/RecipeSpec.lua")
+load_module("Source/Knowledge/RecipeSpecTail.lua")
 
 local RS = StockPiler.RecipeSpec
 local potions = StockPiler.Account.potions
@@ -190,6 +191,7 @@ eq(tonumber(potions["uid:9200"].iLevel), 45, "link stamps iLevel on new")
 eq(RS.OutputQuality({ name = "Potent Draught" }), "potent", "OutputQuality potent")
 eq(RS.OutputQuality({ name = "Draught" }), "good", "OutputQuality good")
 
+load_module("Source/Knowledge/RecipeLinkCodec.lua")
 load_module("Source/View/RecipeLink.lua")
 local RL = StockPiler.RecipeLink
 local fromComposite = RL.FieldsFromRow({

@@ -441,6 +441,7 @@ load_module("Source/Adapters/TradeSkillCaps.lua")
 load_module("Source/Stores/WatchStore.lua")
 load_module("Source/Stores/PlanSnapshotStore.lua")
 load_module("Source/Planner/Planner.lua")
+load_module("Source/Planner/PlannerDump.lua")
 local P = StockPiler.Planner
 local Caps = StockPiler.TradeSkillCaps
 local Watch = StockPiler.Watch
@@ -672,6 +673,7 @@ eq(walks, 1, "the same-frame capture does not walk bags again")
 
 load_module("Source/Knowledge/MaterialSpec.lua")
 load_module("Source/Knowledge/RecipeSpec.lua")
+load_module("Source/Knowledge/RecipeSpecTail.lua")
 local RS = StockPiler.RecipeSpec
 StockPiler.Account = { recipes = {}, potions = {}, items = {} }
 local relinks = 0

@@ -25,6 +25,10 @@ local function ItemsTable()
 end
 
 local function SignedBonus(val)
+    local VL = StockPiler.ViewList
+    if VL and VL.SignedBonus then
+        return VL.SignedBonus(val)
+    end
     val = tonumber(val) or 0
     if val > 32767 then
         return val - 65536
@@ -759,7 +763,8 @@ function Items.AsItemData(uid)
         itemType = tonumber(row.itemType) or 0,
         type = tonumber(row.itemType) or 0,
         iLevel = tonumber(row.iLevel) or 0,
-        level = tonumber(row.iLevel) or 0,
+        -- level is the character rank requirement. iLevel is not that rank.
+        level = 0,
         rarity = tonumber(row.rarity),
         -- DataUtils.GetItemRarityColor requires itemSet ~= nil (else utility grey).
         itemSet = tonumber(row.itemSet) or 0,

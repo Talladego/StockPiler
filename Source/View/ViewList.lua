@@ -516,6 +516,46 @@ function VL.OnRowChildMouseOver()
     end
 end
 
+--- Shared crafting helpers. Callers keep their local names and forward here.
+function VL.SignedBonus(val)
+    val = tonumber(val) or 0
+    if val > 32767 then
+        return val - 65536
+    end
+    return val
+end
+
+function VL.RestorePendingItemsDirty(hadItemsDirty)
+    if hadItemsDirty ~= true then
+        return
+    end
+    if type(_G.GameData) ~= "table" or type(_G.GameData.Player) ~= "table" then
+        return
+    end
+    if _G.GameData.Player.itemsDirty ~= true then
+        _G.GameData.Player.itemsDirty = true
+    end
+end
+
+function VL.CraftBonusRefs()
+    return {
+        STABILITY = 1,
+        POWER = 2,
+        DURATION = 3,
+        MULTIPLIER = 4,
+        CRAFTING_FAMILY = 5,
+        EFFECT = 6,
+        TYPE = 8,
+        CRAFTING_LEVEL = 9,
+        GROW_TIME = 10,
+        YIELD = 11,
+        CRITICAL_CHANCE = 12,
+        FAIL_CHANCE = 13,
+        SPECIAL_CHANCE = 14,
+        DESTROY_ON_FAIL = 15,
+    }
+end
+
 function VL.OnRowChildMouseOverEnd()
     local row = VL.ResolveListRow(SystemData.ActiveWindow.name)
     if row then

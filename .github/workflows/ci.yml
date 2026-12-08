@@ -1,0 +1,31 @@
+# Pull-request checks only. Does not pack or publish the addon.
+name: CI
+
+on:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Lua syntax, tests, and ASCII
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+          tmp=$(mktemp -d)
+          find Source -name '*.lua' -print0 | while IFS= read -r -d '' f; do
+            rel=${f#Source/}
+            mkdir -p "$tmp/$(dirname "$rel")"
+            sed -E 's/L"([^"]*)"/"\1"/g' "$f" > "$tmp/$rel"
+            luac5.1 -p "$tmp/$rel"
+          done
+          for t in tests/*.lua; do
+            luac5.1 -p "$t"
+            lua5.1 "$t"
+          done
+          python3 scripts/verify-manifest.py
+          python3 scripts/ror-response.py self-test

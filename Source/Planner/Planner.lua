@@ -9,6 +9,31 @@ StockPiler.Planner = StockPiler.Planner or {}
 local WatchStillNeedsGrow
 local Planner = StockPiler.Planner
 
+--- Prefer the uncopied watch maps. Stubs that only define Get* still work.
+local function ReadWatchMap()
+    local Watch = StockPiler.Watch
+    if not Watch then
+        return nil
+    end
+    local fn = Watch.ReadWatches or Watch.GetWatches
+    if not fn then
+        return nil
+    end
+    return fn()
+end
+
+local function ReadPlantMap()
+    local Watch = StockPiler.Watch
+    if not Watch then
+        return nil
+    end
+    local fn = Watch.ReadPlantWatches or Watch.GetPlantWatches
+    if not fn then
+        return nil
+    end
+    return fn()
+end
+
 Planner._planGen = 0
 
 function Planner.GetPlanGen()
@@ -639,6 +664,7 @@ local function BuildSpecFilter(pending)
         incomplete = incomplete,
         openAll = #open == #pending,
         pending = pending,
+        standIns = {},
     }
 end
 
@@ -708,6 +734,7 @@ local function CreditItemTotals(item, totals, keyIndex, filter)
     if filter ~= nil then
         candidates = CandidatesForItem(filter, productKey)
     end
+    local covers = nil
     for i = 1, #candidates do
         local entry = candidates[i]
         if fastKey ~= nil and entry.key == fastKey then
@@ -723,7 +750,164 @@ local function CreditItemTotals(item, totals, keyIndex, filter)
                 match = uid > 0 and uid == SpecBoundUid(entry.spec)
             end
             if match then
-                totals[entry.key] = (totals[entry.key] or 0) + qty
+                local standIn = false
+                local spec = entry.spec
+                local role = type(spec) == "table" and tostring(spec.role or "") or ""
+                if (role == "stabilizer" or role == "goldweed")
+                    and MS.StabilizerFit and MS.FromItemDataCached
+                then
+                    local parsed = MS.FromItemDataCached(item, role)
+                    if MS.StabilizerFit(parsed, spec) == "cover" then
+                        standIn = true
+                    end
+                end
+                if standIn == true then
+                    covers = covers or {}
+                    covers[#covers + 1] = entry.key
+                else
+                    totals[entry.key] = (totals[entry.key] or 0) + qty
+                    if fastKey == nil then
+                        fastKey = entry.key
+                    end
+                end
+            end
+        end
+    end
+    if type(covers) == "table" and type(filter) == "table" and type(filter.standIns) == "table" then
+        for i = 1, #covers do
+            filter.standIns[#filter.standIns + 1] = {
+                targetKey = covers[i],
+                sourceKey = fastKey,
+                qty = qty,
+            }
+        end
+    end
+end
+
+--- Ingredient need already stored on a demand row, else the watched target.
+--- No bag read. Nil means this spec is not a watched exact recipe.
+local function ExactSpecDemand(specKey, pending)
+    if type(pending) == "table" then
+        for i = 1, #pending do
+            local entry = pending[i]
+            if type(entry) == "table" and entry.key == specKey and entry.demand ~= nil then
+                return tonumber(entry.demand) or 0
+            end
+        end
+    end
+    local Watch = StockPiler.Watch
+    local RS = RecipeSpec()
+    if not (Watch and (Watch.ReadWatches or Watch.GetWatches) and RS and RS.RecipeSpecForPotion) then
+        return nil
+    end
+    local watches = ReadWatchMap()
+    if type(watches) ~= "table" then
+        return nil
+    end
+    local need = 0
+    local seen = false
+    for watchKey, watch in pairs(watches) do
+        if type(watch) == "table" and watch.enabled == true then
+            local recipe = RS.RecipeSpecForPotion(watchKey)
+            local slots = type(recipe) == "table" and recipe.slots or nil
+            if type(slots) == "table" then
+                local yield = tonumber(recipe.recipeYield) or 1
+                if yield < 1 then
+                    yield = 1
+                end
+                local target = tonumber(watch.targetStock) or 0
+                local crafts = 0
+                if target > 0 then
+                    crafts = math.ceil(target / yield)
+                end
+                for i = 1, #slots do
+                    local slot = slots[i]
+                    local spec = type(slot) == "table" and slot.spec or nil
+                    if type(spec) == "table" and SpecKey(spec) == specKey then
+                        seen = true
+                        local per = tonumber(slot.perCraft) or 1
+                        if per < 1 then
+                            per = 1
+                        end
+                        need = need + (crafts * per)
+                    end
+                end
+            end
+        end
+    end
+    if seen ~= true then
+        return nil
+    end
+    return need
+end
+
+--- Goldweed recipes keep their exact demand. Only what is left can count as Resin.
+--- The two counts from one stack never add up to more than that stack.
+local function ApplyStandInLeftovers(pending, totals, standIns)
+    if type(standIns) ~= "table" or #standIns == 0 or type(totals) ~= "table" then
+        return
+    end
+    local groups = {}
+    for i = 1, #standIns do
+        local row = standIns[i]
+        if type(row) == "table" and row.targetKey ~= nil then
+            local src = tostring(row.sourceKey or "")
+            local group = groups[src]
+            if group == nil then
+                group = { qty = 0, targets = {} }
+                groups[src] = group
+            end
+            local qty = tonumber(row.qty) or 0
+            if qty < 0 then
+                qty = 0
+            end
+            group.qty = group.qty + qty
+            group.targets[row.targetKey] = (group.targets[row.targetKey] or 0) + qty
+        end
+    end
+    for src, group in pairs(groups) do
+        local leftover = 0
+        if src == "" then
+            leftover = group.qty
+        else
+            local have = tonumber(totals[src]) or 0
+            local demand = ExactSpecDemand(src, pending)
+            if demand == nil then
+                demand = have
+            end
+            leftover = have - demand
+            if leftover < 0 then
+                leftover = 0
+            end
+            if leftover > group.qty then
+                leftover = group.qty
+            end
+            if leftover > 0 then
+                local kept = have - leftover
+                if kept < 0 then
+                    kept = 0
+                end
+                totals[src] = kept
+            end
+        end
+        local keys = {}
+        for key in pairs(group.targets) do
+            keys[#keys + 1] = key
+        end
+        table.sort(keys)
+        local remain = leftover
+        for i = 1, #keys do
+            if remain <= 0 then
+                break
+            end
+            local key = keys[i]
+            if totals[key] ~= nil then
+                local give = group.targets[key]
+                if give > remain then
+                    give = remain
+                end
+                totals[key] = (tonumber(totals[key]) or 0) + give
+                remain = remain - give
             end
         end
     end
@@ -850,6 +1034,7 @@ local function WarmSpecHaveCache(specs)
         -- Slice aborted mid-walk. Leave the cache cold so the next pass restarts.
         return 0
     end
+    ApplyStandInLeftovers(pending, totals, filter.standIns)
     for i = 1, #pending do
         local entry = pending[i]
         -- Write after bag pass only (never pre-zero so live readers stay cold).
@@ -862,7 +1047,7 @@ end
 local function CollectWatchedHaveSpecs()
     local Watch = StockPiler.Watch
     local RS = RecipeSpec()
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = ReadWatchMap() or {}
     local specs = {}
     if type(watches) ~= "table" then
         return specs
@@ -1153,6 +1338,7 @@ local function FinishWarmHaveSlice()
         Planner._specHaveWarmedSnap = nil
         return "done"
     end
+    ApplyStandInLeftovers(slice.pending, slice.totals, slice.filter and slice.filter.standIns)
     PublishHaveTotals(snapGen, slice.pending, slice.totals)
     slice.committed = true
     Planner._warmHaveSlice = nil
@@ -1566,7 +1752,7 @@ local function ResolveWatchRow(watchKey, watch)
     if Watch and Watch.ResolveWatchEntry then
         return select(1, Watch.ResolveWatchEntry(watchKey))
     end
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or nil
+    local watches = ReadWatchMap()
     if type(watches) ~= "table" then
         return nil
     end
@@ -1784,7 +1970,7 @@ local function BuildBalancedSpecDemand(opts)
     PerfBegin("BuildBalancedSpecDemand")
     local demand = {}
     local RS = RecipeSpec()
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = ReadWatchMap() or {}
     if type(watches) ~= "table" or not RS then
         if deferStore ~= true then
             Planner._demandCache = demand
@@ -2096,7 +2282,7 @@ local function CollectFocus(mode, rowsOpt)
         end
     else
         -- Cold boot: no plan yet - resolve watches once.
-        local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+        local watches = ReadWatchMap() or {}
         if type(watches) == "table" and RS then
             for watchKey, watch in pairs(watches) do
                 if WatchInActingSet(watchKey, watch, mode) then
@@ -2299,7 +2485,7 @@ local function CollectAutoGrowSeedLines()
     local SM = StockPiler.SeedMap
     local MS = MaterialSpec()
     local RS = RecipeSpec()
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = ReadWatchMap() or {}
     if type(watches) ~= "table" or type(SM) ~= "table" or not SM.IsGrowableSpec then
         Planner._seedLinesCache = lines
         Planner._seedLinesCacheKey = cacheKey
@@ -2393,7 +2579,7 @@ local function CollectAutoGrowSeedLines()
         end
     end
     -- Plant watches: same seed-buffer lines so plant_stock planting respects cushion.
-    local plantWatches = Watch and Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+    local plantWatches = ReadPlantMap() or {}
     if type(plantWatches) == "table" then
         for plantKey, watch in pairs(plantWatches) do
             if type(watch) == "table" and watch.enabled == true
@@ -4844,7 +5030,7 @@ end
 local function BuildPlantWatchRows(potionRows)
     local rows = {}
     local Watch = StockPiler.Watch
-    local plantWatches = Watch and Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+    local plantWatches = ReadPlantMap() or {}
     if type(plantWatches) ~= "table" then
         return rows
     end
@@ -5932,6 +6118,23 @@ end
 ----------------------------------------------------------------
 
 local function PublishPlan(plan, key, meta)
+    -- Gate rows before the snapshot and the plan event, so listeners do not
+    -- see a ready row that this publish is about to mark as needing skill.
+    local gated = false
+    if type(plan) == "table" and type(plan.rows) == "table" then
+        for i = 1, #plan.rows do
+            if RefreshRowSkillGate(plan.rows[i]) then
+                gated = true
+            end
+        end
+    end
+    if gated then
+        InvalidateFocusCaches("skill-gate")
+        local Brew = StockPiler.Brew
+        if Brew and Brew.InvalidateCanBrewCache then
+            Brew.InvalidateCanBrewCache()
+        end
+    end
     StampPlanTipPresentation(plan)
     local PS = StockPiler.PlanSnapshot
     if PS and PS.Set then
@@ -6064,7 +6267,6 @@ local function TryCheapRebuild()
     stale.cacheKey = key
     stale.builtAt = (type(GetGameTime) == "function" and GetGameTime()) or 0
     PublishPlan(stale, key, { cheap = true })
-    Planner.RefreshSkillGateStatuses()
     PerfEnd("Planner.CheapRebuild")
     return stale
 end
@@ -6097,25 +6299,6 @@ local function TryGardenPatch()
         PerfEnd("Planner.GardenPatch")
         return nil
     end
-    -- cacheOnly growing notes when Grow provides them
-    local Grow = StockPiler.Grow
-    if Grow and Grow.GrowingNotesForSpec then
-        for i = 1, #stale.rows do
-            local row = stale.rows[i]
-            local tips = row and row.statusTipSlots
-            if type(tips) == "table" then
-                for t = 1, #tips do
-                    local entry = tips[t]
-                    if type(entry) == "table" and type(entry.spec) == "table" then
-                        local notes = Grow.GrowingNotesForSpec(entry.spec, { cacheOnly = true })
-                        if notes ~= nil then
-                            entry.growingNotes = notes
-                        end
-                    end
-                end
-            end
-        end
-    end
     local key = RefreshStaleCtx(stale)
     local planGen = (tonumber(Planner._planGen) or 0) + 1
     Planner._planGen = planGen
@@ -6123,7 +6306,6 @@ local function TryGardenPatch()
     stale.cacheKey = key
     stale.builtAt = (type(GetGameTime) == "function" and GetGameTime()) or 0
     PublishPlan(stale, key, { gardenPatch = true })
-    Planner.RefreshSkillGateStatuses()
     PerfEnd("Planner.GardenPatch")
     return stale
 end
@@ -6151,7 +6333,7 @@ local function BuildFull(opts)
     end
     local ctx = ReadGens()
     local Watch = StockPiler.Watch
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = ReadWatchMap() or {}
     local key = FormatCacheKey(ctx)
     local planGen = (tonumber(Planner._planGen) or 0) + 1
     Planner._planGen = planGen
@@ -6236,19 +6418,6 @@ local function ApplyRowTipSideEffects(row)
         return
     end
     SyncTipSlotNeeds(row, row.craftsNeeded)
-    local Grow = StockPiler.Grow
-    local tips = row.statusTipSlots
-    if Grow and Grow.GrowingNotesForSpec and type(tips) == "table" then
-        for t = 1, #tips do
-            local entry = tips[t]
-            if type(entry) == "table" and type(entry.spec) == "table" then
-                local notes = Grow.GrowingNotesForSpec(entry.spec, { cacheOnly = true })
-                if notes ~= nil then
-                    entry.growingNotes = notes
-                end
-            end
-        end
-    end
 end
 
 function Planner.EnsureWatchRowTip(row)
@@ -7160,450 +7329,17 @@ end
 -- Dumps
 ----------------------------------------------------------------
 
-local function DumpWatchRows(emit, rows, planMeta)
-    planMeta = type(planMeta) == "table" and planMeta or {}
-    emit("=== StockPiler watchplan ===")
-    emit(string.format(
-        "  watches=%d planGen=%s",
-        type(rows) == "table" and #rows or 0,
-        tostring(planMeta.planGen or Planner._planGen or 0)
-    ))
-    if type(rows) ~= "table" then
-        emit("=== end watchplan ===")
-        return
-    end
-    for i = 1, #rows do
-        local row = rows[i]
-        if type(row) == "table" then
-            local gap = tonumber(row.bottleGap)
-            if gap == nil then
-                gap = BottleGap(row.potionMin or row.target, row.potionHave, row.craftable)
-            end
-            emit(string.format(
-                "  [%d] %s key=%s status=%s stock=%s/%s deficit=%s craftable=%s shared=%s bottleGap=%s autoGrow=%s",
-                i,
-                ToNarrow(row.name),
-                tostring(row.potionKey or ""),
-                tostring(row.statusKey or ""),
-                tostring(row.potionHave or 0),
-                tostring(row.potionMin or row.target or 0),
-                tostring(row.potionDeficit or 0),
-                tostring(row.craftable or 0),
-                tostring(row.craftableShared == true),
-                tostring(gap),
-                tostring(row.autoGrow == true)
-            ))
-            if row.statusText ~= nil then
-                emit("      statusText=" .. ToNarrow(row.statusText))
-            end
-            if row.kind == "plant" or row.isPlantWatch == true then
-                emit(string.format(
-                    "      plantUid=%s seedUid=%s",
-                    tostring(row.plantUid or 0),
-                    tostring(row.seedUid or 0)
-                ))
-            end
-            local seedUids = row.seedBufferSeedUids
-            if type(seedUids) == "table" and #seedUids > 0 then
-                local parts = {}
-                for u = 1, #seedUids do
-                    local uid = tonumber(seedUids[u]) or 0
-                    local credit = 0
-                    local Refine = StockPiler.Refine
-                    if uid > 0 and Refine and Refine.GetSeedBudget then
-                        local b = Refine.GetSeedBudget(uid)
-                        credit = tonumber(b and b.credit) or 0
-                    end
-                    parts[#parts + 1] = tostring(uid) .. "@" .. tostring(credit)
-                end
-                emit("      seedBufferUids=" .. table.concat(parts, ","))
-            end
-            local plantBuf = row.seedBufferPlantUids
-            if type(plantBuf) == "table" and #plantBuf > 0 then
-                local parts = {}
-                local Inv = StockPiler.Inventory
-                for u = 1, #plantBuf do
-                    local uid = tonumber(plantBuf[u]) or 0
-                    local credit = Inv and Inv.CountByUid and tonumber(Inv.CountByUid(uid)) or 0
-                    parts[#parts + 1] = tostring(uid) .. "@" .. tostring(credit)
-                end
-                emit("      seedBufferPlantUids=" .. table.concat(parts, ","))
-            end
-            local tips = row.statusTipSlots
-            if type(tips) == "table" then
-                for t = 1, #tips do
-                    local e = tips[t]
-                    if type(e) == "table" then
-                        emit(string.format(
-                            "      slot role=%s kind=%s have=%s need=%s key=%s note=%s refine=%s",
-                            tostring(e.role or "?"),
-                            tostring(e.kind or "?"),
-                            tostring(e.have or 0),
-                            tostring(e.need or 0),
-                            tostring(
-                                (e.spec and StockPiler.MaterialSpec and StockPiler.MaterialSpec.Key
-                                    and StockPiler.MaterialSpec.Key(e.spec))
-                                    or e.specKey
-                                    or ""
-                            ),
-                            tostring(e.note or ""),
-                            tostring(e.needsRefine == true)
-                        ))
-                    end
-                end
-            end
-        end
-    end
-    emit("=== end watchplan ===")
-end
 
-function Planner.DumpWatchPlan(emit)
-    emit = MakeEmit(emit)
-    local watches = StockPiler.Watch and StockPiler.Watch.GetWatches and StockPiler.Watch.GetWatches() or {}
-    local enabledN = 0
-    local stubN = 0
-    if type(watches) == "table" then
-        for _, w in pairs(watches) do
-            if type(w) == "table" then
-                if w.enabled == true then
-                    enabledN = enabledN + 1
-                else
-                    stubN = stubN + 1
-                end
-            end
-        end
-    end
-    emit(string.format("  enabledWatches=%d disabledStubs=%d", enabledN, stubN))
-    local plan = nil
-    if StockPiler.Planner and StockPiler.Planner.Build then
-        plan = StockPiler.Planner.Build({ force = true })
-    else
-        local PS = StockPiler.PlanSnapshot
-        plan = PS and PS.Get and PS.Get()
-    end
-    DumpWatchRows(emit, plan and plan.rows, plan)
-end
+Planner._priv = Planner._priv or {}
+Planner._priv.ToNarrow = ToNarrow
+Planner._priv.MaterialSpec = MaterialSpec
+Planner._priv.RespectGrowReserve = RespectGrowReserve
+Planner._priv.MakeEmit = MakeEmit
+Planner._priv.ReadGens = ReadGens
+Planner._priv.IsHaveCacheWarmForSnap = IsHaveCacheWarmForSnap
+Planner._priv.BottleGap = BottleGap
+Planner._priv.WatchWantsAutoGrow = WatchWantsAutoGrow
+Planner._priv.BuildBalancedSpecDemand = BuildBalancedSpecDemand
+Planner._priv.CollectFocus = CollectFocus
+Planner._priv.RowIsReadyToCraft = RowIsReadyToCraft
 
-function Planner.Dump(emit)
-    emit = MakeEmit(emit)
-    local g = ReadGens()
-    emit("=== StockPiler plan ===")
-    emit(string.format(
-        "  key=%s warmHave=%s planGen=%s",
-        Planner.CacheKeyFromGens(),
-        tostring(IsHaveCacheWarmForSnap()),
-        tostring(Planner._planGen or 0)
-    ))
-    emit(string.format(
-        "  gens snap=%s garden=%s refine=%s watch=%s know=%s settings=%s",
-        tostring(g.snapGen), tostring(g.gardenGen), tostring(g.refineGen),
-        tostring(g.watchGen), tostring(g.knowledgeGen), tostring(g.settingsHash)
-    ))
-    emit(string.format("  hasReady=%s", tostring(Planner.HasReadyToCraft())))
-    local PS = StockPiler.PlanSnapshot
-    local plan = PS and PS.Get and PS.Get()
-    DumpWatchRows(emit, plan and plan.rows, plan)
-    emit("=== end plan ===")
-end
-
-function Planner.DumpGrowPlan(emit)
-    emit = MakeEmit(emit)
-    emit("=== StockPiler growplan ===")
-    local focus = CollectFocus("grow")
-    emit(string.format(
-        "  maxBottleGap=%s focusWatches=%d autoGrowMaster=%s fromPlan=%s planGen=%s",
-        tostring(focus.maxBottleGap),
-        type(focus.watches) == "table" and #focus.watches or 0,
-        tostring(StockPiler.Watch and StockPiler.Watch.IsAutoGrowEnabled
-            and StockPiler.Watch.IsAutoGrowEnabled()),
-        tostring(focus.fromPlan == true),
-        tostring(focus.planGen or 0)
-    ))
-    local bad = 0
-    if type(focus.watches) == "table" then
-        for i = 1, #focus.watches do
-            local w = focus.watches[i]
-            emit(string.format(
-                "  focus[%d] %s gap=%s stock=%s/%s craftable=%s shared=%s status=%s",
-                i,
-                ToNarrow(w.name),
-                tostring(w.bottleGap),
-                tostring(w.stock),
-                tostring(w.target),
-                tostring(w.craftable),
-                tostring(w.craftableShared == true),
-                tostring(w.statusKey or "")
-            ))
-            local key = tostring(w.potionKey or "")
-            if not WatchWantsAutoGrow(key, nil) then
-                bad = bad + 1
-                emit("      ASSERT fail not-armed key=" .. key)
-            else
-                local gap = tonumber(w.bottleGap) or 0
-                local okStill = gap > 0 or w.craftableShared == true
-                    or tostring(w.statusKey or "") == "need_seeds"
-                    or tostring(w.statusKey or "") == "buy_ingredients"
-                if not okStill then
-                    bad = bad + 1
-                    emit("      ASSERT fail no-gap/shared/need_seeds key=" .. key)
-                end
-            end
-        end
-    end
-    emit(string.format("  focusAssertFails=%d", bad))
-    local demand = BuildBalancedSpecDemand()
-    local n = 0
-    local SM = StockPiler.SeedMap
-    local Grow = StockPiler.Grow
-    emit(string.format(
-        "  resinFeedstock=%s",
-        tostring(type(demand) == "table" and demand._resinFeedstock)
-    ))
-    for _, row in pairs(demand) do
-        if type(row) == "table" and type(row.spec) == "table" then
-            n = n + 1
-            local isByproduct = row.isByproduct == true
-                or (SM and SM.IsHarvestByproduct and SM.IsHarvestByproduct(row.spec) == true)
-            local convertExtra = tonumber(row.byproductConvertExtra) or 0
-            local show = (tonumber(row.deficit) or 0) > 0 or convertExtra > 0 or isByproduct
-            if show then
-                local plantUid = tonumber(row.plantUid) or 0
-                local seedUid = tonumber(row.seedUid) or 0
-                local resolveNote = ""
-                if isByproduct then
-                    resolveNote = " convert-byproduct"
-                elseif plantUid <= 0 then
-                    resolveNote = " no-plant-uid"
-                elseif seedUid <= 0 then
-                    resolveNote = " no-seed"
-                end
-                if convertExtra > 0 then
-                    resolveNote = resolveNote .. " convertExtra=" .. tostring(convertExtra)
-                end
-                local brewAbs = tonumber(row.brewAbsolute)
-                if brewAbs == nil then
-                    brewAbs = tonumber(row.absolute) or 0
-                end
-                emit(string.format(
-                    "  demand %s role=%s have=%s abs=%s brewAbs=%s short=%s plantUid=%s seedUid=%s%s",
-                    tostring(row.specKey),
-                    tostring(row.role),
-                    tostring(row.have),
-                    tostring(row.absolute),
-                    tostring(brewAbs),
-                    tostring(row.craftsShort),
-                    tostring(plantUid),
-                    tostring(seedUid),
-                    resolveNote
-                ))
-            end
-        end
-    end
-    emit(string.format("  demandSpecs=%d", n))
-    if Grow and Grow.GetPlantJob then
-        local job = Grow.GetPlantJob()
-        if type(job) == "table" then
-            emit(string.format(
-                "  plantJob mode=%s role=%s seedUid=%s plantUid=%s reason=%s craftsShort=%s bottleneck=%s share=%s",
-                tostring(job.pickMode),
-                tostring(job.role),
-                tostring(job.seedUid),
-                tostring(job.plantUid),
-                tostring(job.plantReason),
-                tostring(job.craftsShort),
-                tostring(job.bottleneckScore),
-                tostring(job.focusShare)
-            ))
-        else
-            local nilReason = "unplantable"
-            if Grow.HasEmptyPlot and Grow.HasEmptyPlot() ~= true then
-                nilReason = "plots-busy"
-            else
-                local anyShort = false
-                local anyGrowableShort = false
-                local anyBuyOnlyShort = false
-                local anyPlantUid = false
-                local anySeed = false
-                local anyBagSeed = false
-                local anyRefineFirst = false
-                local Refine = StockPiler.Refine
-                for _, row in pairs(demand) do
-                    if type(row) == "table" and type(row.spec) == "table"
-                        and (tonumber(row.craftsShort) or 0) > 0
-                    then
-                        anyShort = true
-                        local growable = SM and SM.IsGrowableSpec and SM.IsGrowableSpec(row.spec) == true
-                        local byproduct = row.isByproduct == true
-                            or (SM and SM.IsHarvestByproduct and SM.IsHarvestByproduct(row.spec) == true)
-                        if growable == true and byproduct ~= true then
-                            anyGrowableShort = true
-                            local pUid = tonumber(row.plantUid) or 0
-                            if pUid <= 0 and SM.FindPlantUidForSpec then
-                                pUid = tonumber(SM.FindPlantUidForSpec(row.spec)) or 0
-                            end
-                            if pUid > 0 then
-                                anyPlantUid = true
-                            end
-                            local sUid = tonumber(row.seedUid) or 0
-                            if sUid <= 0 and SM.ResolveSeedForSpec then
-                                local seed = SM.ResolveSeedForSpec(row.spec)
-                                sUid = type(seed) == "table" and (tonumber(seed.uniqueID or seed.uid) or 0) or 0
-                            end
-                            if sUid > 0 then
-                                anySeed = true
-                                local Inv = StockPiler.Inventory
-                                local bag = Inv and Inv.CountByUid and tonumber(Inv.CountByUid(sUid)) or 0
-                                if bag > 0 then
-                                    anyBagSeed = true
-                                elseif pUid > 0 and Refine and Refine.CountRefinablePlants then
-                                    local refn = tonumber(Refine.CountRefinablePlants(pUid, row.spec)) or 0
-                                    if refn > 0 then
-                                        anyRefineFirst = true
-                                    end
-                                end
-                            elseif pUid > 0 and Refine and Refine.CountRefinablePlants then
-                                local refn = tonumber(Refine.CountRefinablePlants(pUid, row.spec)) or 0
-                                if refn > 0 then
-                                    anyRefineFirst = true
-                                end
-                            end
-                        else
-                            anyBuyOnlyShort = true
-                        end
-                    end
-                end
-                if not anyShort then
-                    nilReason = "no-demand-short"
-                elseif not anyGrowableShort then
-                    -- Flasks / butcher / resin only - grow correctly handed off.
-                    -- plant_stock may still run (soft gate); GetPlantJob above would
-                    -- have returned a job if so - nil here means plant floors also idle.
-                    nilReason = anyBuyOnlyShort and "buy-only-short" or "no-growable-short"
-                elseif not anyPlantUid then
-                    nilReason = "no-plant-uid"
-                elseif anyRefineFirst and not anyBagSeed then
-                    nilReason = "refine-first"
-                elseif not anySeed then
-                    nilReason = "no-seed"
-                elseif not anyBagSeed then
-                    nilReason = "no-bag-seed"
-                elseif anyBuyOnlyShort then
-                    -- Growables + bag seeds exist but picker still nil (buffer/fill gate etc.).
-                    nilReason = "picker-nil-with-buy-short"
-                end
-            end
-            local SkillUp = StockPiler.SkillUp
-            local suNote = ""
-            if SkillUp and SkillUp.PickPlantJob then
-                local su = SkillUp.PickPlantJob()
-                if type(su) == "table" and (tonumber(su.seedUid) or 0) > 0 then
-                    suNote = string.format(
-                        " skillupJob seedUid=%s (Grow cache missed SkillUp)",
-                        tostring(su.seedUid)
-                    )
-                end
-            end
-            local Sch = StockPiler.Scheduler
-            local settleNote = ""
-            if Sch then
-                settleNote = string.format(
-                    " settling=%s awaiting=%s",
-                    tostring(Sch.IsSessionSettling and Sch.IsSessionSettling() == true),
-                    tostring(Sch._awaitingSessionLoad == true)
-                )
-            end
-            emit("  plantJob=nil reason=" .. tostring(nilReason) .. suNote .. settleNote)
-        end
-    end
-    local tip = nil
-    local PS = StockPiler.PlanSnapshot
-    local plan = PS and PS.Get and PS.Get()
-    if type(plan) == "table" then
-        tip = plan.seedBufferTipData
-    end
-    if type(tip) == "table" then
-        emit(string.format(
-            "  seedBuffer enabled=%s buffer=%s watched=%d intents=%d",
-            tostring(tip.enabled),
-            tostring(tip.buffer),
-            type(tip.watched) == "table" and #tip.watched or 0,
-            type(tip.intents) == "table" and #tip.intents or 0
-        ))
-        local watched = tip.watched
-        if type(watched) == "table" then
-            for i = 1, #watched do
-                local rec = watched[i]
-                if type(rec) == "table" then
-                    if rec.plantOnly == true then
-                        emit(string.format(
-                            "    plant uid=%s live=%s total=%s shortBy=%s key=%s",
-                            tostring(rec.plantUid or 0),
-                            tostring(rec.live or 0),
-                            tostring(rec.total or 0),
-                            tostring(rec.shortBy or 0),
-                            tostring(rec.key or "")
-                        ))
-                    else
-                        emit(string.format(
-                            "    seed uid=%s live=%s ground=%s planned=%s total=%s shortBy=%s key=%s",
-                            tostring(rec.seedUid or 0),
-                            tostring(rec.live or 0),
-                            tostring(rec.ground or 0),
-                            tostring(rec.planned or 0),
-                            tostring(rec.total or 0),
-                            tostring(rec.shortBy or 0),
-                            tostring(rec.key or "")
-                        ))
-                    end
-                end
-            end
-        end
-    end
-    if Grow and Grow.DumpPlantJob then
-        Grow.DumpPlantJob(emit)
-    end
-    emit("=== end growplan ===")
-end
-
-function Planner.DumpBrewPlan(emit)
-    emit = MakeEmit(emit)
-    emit("=== StockPiler brewplan ===")
-    local Brew = StockPiler.Brew
-    local blockedWhy = Brew and Brew.AutoBrewBlockedReason and Brew.AutoBrewBlockedReason() or nil
-    emit(string.format(
-        "  hasReady=%s canBrew=%s openFail=%s autoBlocked=%s respectGrowReserve=%s",
-        tostring(Planner.HasReadyToCraft()),
-        tostring(Brew and Brew.CanBrewNow and Brew.CanBrewNow()),
-        tostring(Brew and Brew._openFailLatched == true),
-        tostring(blockedWhy or "no"),
-        tostring(RespectGrowReserve())))
-    local Grow = StockPiler.Grow
-    emit(string.format(
-        "  bufferSatisfied=%s bufferShort=%s pendingRefine=%s pendingPlant=%s refineOut=%s",
-        tostring(Grow and Grow.IsSeedBufferSatisfied and Grow.IsSeedBufferSatisfied()),
-        tostring(Grow and Grow.HasAnyBufferShort and Grow.HasAnyBufferShort()),
-        tostring(Grow and Grow.HasPendingBufferRefine and Grow.HasPendingBufferRefine()),
-        tostring(Grow and Grow.HasPendingPlant and Grow.HasPendingPlant()),
-        tostring(StockPiler.RefinePipeline and StockPiler.RefinePipeline.HasOutstanding
-            and StockPiler.RefinePipeline.HasOutstanding())
-    ))
-    local PS = StockPiler.PlanSnapshot
-    local plan = PS and PS.Get and PS.Get()
-    if type(plan) == "table" and type(plan.rows) == "table" then
-        for i = 1, #plan.rows do
-            local row = plan.rows[i]
-            if type(row) == "table" and RowIsReadyToCraft(row) then
-                emit(string.format(
-                    "  ready %s deficit=%s craftable=%s",
-                    ToNarrow(row.name),
-                    tostring(row.potionDeficit),
-                    tostring(row.craftable)
-                ))
-            end
-        end
-    end
-    if Brew and Brew.DumpSession then
-        Brew.DumpSession(emit)
-    end
-    emit("=== end brewplan ===")
-end

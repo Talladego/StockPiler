@@ -575,7 +575,7 @@ local function PickPlantStockCandidate(SM)
     if Watch.IsAutoGrowEnabled and Watch.IsAutoGrowEnabled() ~= true then
         return nil
     end
-    local plantWatches = Watch.GetPlantWatches and Watch.GetPlantWatches() or nil
+    local plantWatches = ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)()) or nil
     if type(plantWatches) ~= "table" or type(SM) ~= "table" then
         return nil
     end
@@ -1079,7 +1079,7 @@ local function CollectPlantWatchOrder(RS, opts)
             end
         end
     else
-        local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+        local watches = Watch and ((Watch.ReadWatches or Watch.GetWatches) and (Watch.ReadWatches or Watch.GetWatches)()) or {}
         if type(watches) == "table" then
             for watchKey, watch in pairs(watches) do
                 if RS.ShouldAutoGrowPotion and RS.ShouldAutoGrowPotion(watchKey, watch) == true then
@@ -3508,7 +3508,8 @@ local function RowArmedForAutoGrow(row)
     if RS and RS.ShouldAutoGrowPotion then
         return RS.ShouldAutoGrowPotion(pk, nil) == true
     end
-    local w = Watch.GetWatch and Watch.GetWatch(pk)
+    local watchFn = Watch.ReadWatch or Watch.GetWatch
+    local w = watchFn and watchFn(pk)
     return type(w) == "table" and w.enabled == true and w.autoGrow == true
 end
 
@@ -3654,9 +3655,11 @@ function Grow.HarvestClick()
     if Perf and Perf.Begin then
         Perf.Begin("Grow.HarvestClick")
     end
-    Grow.ArmHarvestOpLock(Grow.HARVEST_OP_LOCK_SEC)
+    -- Prepare before the lock. Arming first makes PrepareHarvest refuse,
+    -- so the macro-miss fallback never harvests. The macro path is unchanged.
     local ok = Grow.PrepareHarvest(true)
     if ok then
+        Grow.ArmHarvestOpLock(Grow.HARVEST_OP_LOCK_SEC)
         local plotNum = tonumber(Grow._lastPreparedHarvestPlot) or 0
         local CA = StockPiler.CultivatorAdapter
         if CA and CA.HarvestPlot and plotNum > 0 then

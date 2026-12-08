@@ -23,6 +23,10 @@ local function CaptureItemsDirty()
 end
 
 local function RestorePendingItemsDirty(hadItemsDirty)
+    local VL = StockPiler.ViewList
+    if VL and VL.RestorePendingItemsDirty then
+        return VL.RestorePendingItemsDirty(hadItemsDirty)
+    end
     if hadItemsDirty ~= true then
         return
     end

@@ -118,6 +118,7 @@ local function LearnVendorRows(list)
         return 0
     end
     local added = 0
+    local learnedCost = false
     local function consider(item)
         if type(item) ~= "table" then
             return
@@ -163,7 +164,9 @@ local function LearnVendorRows(list)
             added = added + 1
         end
         if cost > 0 and StockPiler.Knowledge and StockPiler.Knowledge.RememberVendorCost then
-            StockPiler.Knowledge.RememberVendorCost(uid, cost)
+            if StockPiler.Knowledge.RememberVendorCost(uid, cost, { silent = true }) == true then
+                learnedCost = true
+            end
         end
     end
     local n = 0
@@ -176,7 +179,7 @@ local function LearnVendorRows(list)
             consider(item)
         end
     end
-    if added > 0 and Know.Touch then
+    if (added > 0 or learnedCost) and Know.Touch then
         Know.Touch("vendor")
     end
     return added

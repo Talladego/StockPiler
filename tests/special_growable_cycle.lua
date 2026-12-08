@@ -170,6 +170,7 @@ StockPiler = {
 load_module("Source/Core/Util.lua")
 load_module("Source/Knowledge/MaterialExceptions.lua")
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 
 local SM = StockPiler.SeedMap
 

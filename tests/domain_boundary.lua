@@ -57,6 +57,7 @@ function RS.SlimRecipeForStorage()
 end
 
 load_module("Source/Knowledge/RecipeSpec.lua")
+load_module("Source/Knowledge/RecipeSpecTail.lua")
 StockPiler.Knowledge.Recipes = function()
     return recipes
 end
@@ -104,6 +105,62 @@ StockPiler.Inventory._snapPending = true
 eq(StockPiler.Inventory.IsSnapshotPending(), true, "pending snapshot is visible")
 StockPiler.Inventory._snapPending = false
 eq(StockPiler.Inventory.IsSnapshotPending(), false, "a settled snapshot is not pending")
+
+-- Warn only until Phase 5. Core should not name windows or the catalog, and
+-- views should not write the recipe table. Findings do not fail the suite.
+local function list_lua(dir)
+    local names = {}
+    local pipe = io.popen('ls -1 "' .. ROOT .. "/" .. dir .. '"')
+    if pipe == nil then
+        return names
+    end
+    for line in pipe:lines() do
+        if line:sub(-4) == ".lua" then
+            names[#names + 1] = dir .. "/" .. line
+        end
+    end
+    pipe:close()
+    return names
+end
+
+local function read_rel(rel)
+    local fh = assert(io.open(ROOT .. "/" .. rel, "rb"))
+    local text = fh:read("*a")
+    fh:close()
+    return text
+end
+
+local coreRefs = 0
+local viewWrites = 0
+for _, rel in ipairs(list_lua("Source/Core")) do
+    for line in read_rel(rel):gmatch("[^\n]+") do
+        local code = line:match("^%s*(.*)$") or line
+        if code:sub(1, 2) ~= "--" then
+            if code:find("StockPilerWindow", 1, true)
+                or code:find("StockPilerTab", 1, true)
+                or code:find("Catalog", 1, true)
+            then
+                coreRefs = coreRefs + 1
+            end
+        end
+    end
+end
+for _, rel in ipairs(list_lua("Source/View")) do
+    local text = read_rel(rel)
+    if text:find(".Recipes()", 1, true) and text:find("recipes%[") then
+        for line in text:gmatch("[^\n]+") do
+            if line:find("recipes%[") and line:find("=", 1, true) then
+                viewWrites = viewWrites + 1
+                break
+            end
+        end
+    end
+end
+io.stdout:write(string.format(
+    "domain_boundary scan: core=%d view_writes=%d\n",
+    coreRefs,
+    viewWrites
+))
 
 if failures > 0 then
     io.stderr:write(string.format("%d/%d checks failed\n", failures, checks))

@@ -905,6 +905,11 @@ function Button.ApplyScale()
         return
     end
     local scale = Button.GetScale()
+    local uiScale = UiScale()
+    local scaleKey = tostring(scale) .. ":" .. tostring(uiScale)
+    if scaleKey == Button._appliedScaleKey then
+        return
+    end
     -- WindowSetScale is absolute and already includes InterfaceCore.GetScale.
     -- craftButtonScale is the 0.50-2.00 multiplier on top of that.
     if type(WindowSetDimensions) == "function" then
@@ -914,7 +919,7 @@ function Button.ApplyScale()
         end
     end
     if type(WindowSetScale) == "function" then
-        WindowSetScale(WIN, scale * UiScale())
+        WindowSetScale(WIN, scale * uiScale)
     end
     if DoesWindowExist(FRAME_WIN) and type(DynamicImageSetTextureScale) == "function" then
         DynamicImageSetTextureScale(FRAME_WIN, BASE_FRAME / FRAME_SLICE)
@@ -929,6 +934,7 @@ function Button.ApplyScale()
     -- Larger scale can push a near-edge button partly off-screen.
     Button.ClampToScreen()
     SyncLayoutEditorChrome()
+    Button._appliedScaleKey = scaleKey
 end
 
 --- Growing harvest pie + lit icon. Brew / ready / idle leave the pie off.
@@ -1078,7 +1084,11 @@ function Button.OnLayoutEditingEnd()
         s.craftButtonScale = n
         s.craftBadgeScale = nil
     end
+    -- ApplyScale skips when the editor did not resize. ClampToScreen no-ops
+    -- while editing, so a drag with no scale change still needs a clamp now.
     Button.ApplyScale()
+    Button.ClampToScreen()
+    SyncLayoutEditorChrome()
 end
 
 --- Bind PERFORM_CRAFTING on this button (same as StockPilerWindowHarvest).
@@ -1322,6 +1332,16 @@ function Button.TipAnchor(win)
     end
     x = x / uiScale
     y = y / uiScale
+    -- Dimensions are unscaled. Match LayoutRect: on-screen size is dim * windowScale / uiScale.
+    local winScale = 1
+    if type(WindowGetScale) == "function" then
+        winScale = tonumber(WindowGetScale(win)) or 1
+        if winScale == 0 then
+            winScale = 1
+        end
+    end
+    w = w * winScale / uiScale
+    h = h * winScale / uiScale
     local goLeft = (sw - (x + w)) < x
     local goUp = (sh - (y + h)) < y
     if goLeft and goUp then
@@ -1387,6 +1407,7 @@ local function GuardLayoutCallback(context, fn)
 end
 
 function Button.Initialize()
+    Button._appliedScaleKey = nil
     if _initialized then
         SubscribeCraftPerformed()
         Button.ApplyVisibility()
@@ -1472,6 +1493,7 @@ function Button.Initialize()
 end
 
 function Button.Shutdown()
+    Button._appliedScaleKey = nil
     SetHarvestGameAction(false)
     ClearGrowCooldown(false)
     StopReadyFlash()

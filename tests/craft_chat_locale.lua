@@ -67,6 +67,7 @@ load_module("Source/Locale/Locale.lua")
 load_module("Source/Locale/enUS.lua")
 load_module("Source/Adapters/CraftChatAdapter.lua")
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 
 local CC = StockPiler.CraftChatAdapter
 local function say(text)
