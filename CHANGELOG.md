@@ -4,23 +4,12 @@ Newest sections first. The release workflow reads the `## X.Y.Z` section for the
 
 ## 1.1.7
 
-- Sorting plants by name from Z to A now reverses the list.
-- The Craft button no longer asks you to step in while a plant is still being refined.
-- After you brew, the Craftable count drops by the number of potions the recipe makes.
-- If the vendor refuses one item, AutoBuy carries on with the rest and retries that item shortly after.
-- AutoBrew no longer switches to practice brews while a watched potion it can brew still needs restocking.
-- Importing a shared recipe no longer replaces the recipe you already brew.
-- Harvesting still works when the craft macro cannot fire.
-- SkillUp leaves one plant when you still need it for a brew.
-- The Watch tab keeps working if something goes wrong while it updates.
-- Only a StockPiler link in chat opens the window.
-- A watched potion stays on the recipe you brewed.
-- The craft button tip stays beside the button when you make the button larger.
-- Switching to Plants shows the plants that match the filter you set.
-- The brew tip names the recipe on the board, not a different recipe for the same potion.
 - AutoBrew no longer uses Pristine Arboreal Resin in place of Majestic Goldweed.
 - StockPiler tells you in chat when it can't find an ingredient for a brew.
-- Bug fixes.
+- AutoBrew no longer switches to practice brews while a watched potion it can brew still needs restocking.
+- If the vendor refuses one item, AutoBuy carries on with the rest and retries that item shortly after.
+- SkillUp leaves one plant when you still need it for a brew.
+- After you brew, the Craftable count drops by the number of potions the recipe makes.
 - Performance improvements.
 
 ## 1.1.6

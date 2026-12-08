@@ -646,11 +646,12 @@ StockPiler.Debug = {
         notices[#notices + 1] = tostring(msg)
     end,
 }
-local function extenderJob(told)
+local function extenderJob(told, recipeKey)
     return {
         phase = "load",
         index = 1,
         recipe = recipe,
+        recipeSpecKey = recipeKey or "rk-discipline",
         slots = {
             {
                 role = "extender",
@@ -665,18 +666,40 @@ local function extenderJob(told)
 end
 local savedSlots = slots
 slots = {}
+local now = 0
+local snap = 1
+StockPiler.Util = StockPiler.Util or {}
+StockPiler.Util.NowSec = function()
+    return now
+end
+local prevSnap = StockPiler.Inventory.GetSnapGen
+StockPiler.Inventory.GetSnapGen = function()
+    return snap
+end
+Brew._missingIngredientNote = nil
 Brew._job = extenderJob(nil)
-Brew._toldMissingIngredient = nil
 Brew.Tick()
 eq(#notices, 1, "a missing extender prints one chat line")
 eq(notices[1], "missing:Extender", "the chat line names the extender slot")
 Brew._job = extenderJob(true)
 Brew.Tick()
 eq(#notices, 1, "the missing-ingredient line is not repeated in the same attempt")
-Brew._toldMissingIngredient = nil
 Brew._job = extenderJob(nil)
 Brew.Tick()
-eq(#notices, 2, "the next brew attempt can say the ingredient is missing again")
+eq(#notices, 1, "the same recipe stays quiet within 60 seconds and the same bags")
+Brew._job = extenderJob(nil, "rk-other")
+Brew.Tick()
+eq(#notices, 2, "a different recipe can say an ingredient is missing")
+snap = 2
+Brew._job = extenderJob(nil)
+Brew.Tick()
+eq(#notices, 3, "a bag change lets the same recipe speak again")
+now = 60
+snap = 2
+Brew._job = extenderJob(nil, "rk-other")
+Brew.Tick()
+eq(#notices, 4, "60 seconds lets a recipe speak again")
+StockPiler.Inventory.GetSnapGen = prevSnap
 slots = savedSlots
 slots[11] = nil
 notices = {}

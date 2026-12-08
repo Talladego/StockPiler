@@ -78,22 +78,66 @@ local function LogBrew(msg)
     end
 end
 
---- One chat line per brew attempt when a stabilizer or extender is not in the bags.
+Brew.MISSING_INGREDIENT_SEC = 60
+
+--- Same recipe stays quiet until the bags change or 60 seconds pass.
+--- Either one is enough to speak again. Session memory only, keyed by recipe.
+local function RecipeMissKey(job)
+    if type(job) ~= "table" then
+        return ""
+    end
+    local key = tostring(job.recipeSpecKey or "")
+    if key == "" and type(job.recipe) == "table" then
+        key = tostring(job.recipe.recipeSpecKey or job.recipe.key or job.recipe.id or "")
+    end
+    if key == "" and type(job.row) == "table" then
+        key = tostring(job.row.potionRecipeKey or job.row.potionKey or job.row.id or "")
+    end
+    return key
+end
+
+local function BagSnapGen()
+    local Inv = StockPiler.Inventory
+    if Inv and Inv.GetSnapGen then
+        return tonumber(Inv.GetSnapGen()) or 0
+    end
+    return 0
+end
+
 local function NoteMissingIngredient(role)
     role = tostring(role or "")
     if role ~= "extender" and role ~= "stabilizer" and role ~= "goldweed" then
         return
     end
     local job = Brew._job
-    if type(job) == "table" then
-        if job._toldMissingIngredient == true then
-            return
-        end
-        job._toldMissingIngredient = true
-    elseif Brew._toldMissingIngredient == true then
+    if type(job) == "table" and job._toldMissingIngredient == true then
         return
     end
-    Brew._toldMissingIngredient = true
+    local key = RecipeMissKey(job)
+    local now = NowSec()
+    local gen = BagSnapGen()
+    local window = tonumber(Brew.MISSING_INGREDIENT_SEC) or 60
+    if type(Brew._missingIngredientNote) ~= "table" then
+        Brew._missingIngredientNote = {}
+    end
+    local prev = Brew._missingIngredientNote[key]
+    if type(prev) == "table" then
+        local age = now - (tonumber(prev.at) or 0)
+        if age < 0 then
+            age = 0
+        end
+        local sameBag = (tonumber(prev.gen) or -1) == gen
+        if sameBag and age < window then
+            if type(job) == "table" then
+                job._toldMissingIngredient = true
+            end
+            return
+        end
+    end
+    if type(job) == "table" then
+        job._toldMissingIngredient = true
+    end
+    Brew._missingIngredientNote[key] = { at = now, gen = gen }
     LogBrew("load miss " .. role)
     if StockPiler.T and StockPiler.Debug and StockPiler.Debug.Notify then
         local label = StockPiler.T("material.role." .. role)
@@ -1719,7 +1763,6 @@ local function BeginLoadJob(row, source)
             i, tostring(s.role), tostring(s.uid or s.uniqueID), tostring(s.craftingSlot)
         ))
     end
-    Brew._toldMissingIngredient = nil
     Brew._job = {
         phase = "reset",
         row = row,

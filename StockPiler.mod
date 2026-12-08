@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ModuleFile xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-    <UiMod name="StockPiler" version="1.1.7" date="2026-12-07">
+    <UiMod name="StockPiler" version="1.1.7" date="2026-12-08">
         <Author name="Talladego" email="" />
         <Description text="Stock potions and plants. Grow, buy, and brew toward the amounts you set." />
         <VersionSettings gameVersion="1.4.8" windowsVersion="1.0" savedVariablesVersion="1.0" />
@@ -90,7 +90,6 @@
             <File name="Source/View/StockPilerTabPotions.xml" />
             <File name="Source/View/StockPilerTabPlants.xml" />
             <File name="Source/View/StockPilerTabWatch.xml" />
-            <File name="Source/View/StockPilerTabWatchTips.lua" />
             <File name="Source/View/StockPilerWindow.xml" />
             <File name="Source/Bootstrap.lua" />
         </Files>
