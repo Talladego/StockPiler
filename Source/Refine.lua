@@ -372,9 +372,10 @@ local function DemandRowSurplus(row)
     local floor = 0
     local Watch = StockPiler.Watch
     local plantUid = tonumber(row.plantUid) or 0
-    if plantUid > 0 and Watch and Watch.PlantKeyFromUid and Watch.GetPlantWatch then
+    if plantUid > 0 and Watch and Watch.PlantKeyFromUid and (Watch.ReadPlantWatch or Watch.GetPlantWatch) then
         local plantKey = Watch.PlantKeyFromUid(plantUid)
-        local pw = Watch.GetPlantWatch(plantKey)
+        local plantFn = Watch.ReadPlantWatch or Watch.GetPlantWatch
+        local pw = plantFn(plantKey)
         if type(pw) == "table" and pw.enabled == true then
             floor = tonumber(pw.targetStock) or 0
         end
@@ -1709,6 +1710,16 @@ function Refine.IssueOne(intent, opId)
     if SM and SM.BeginPendingRefine then
         SM.BeginPendingRefine(item)
     end
+    -- Baseline before SendUseItem. A count taken after the call already
+    -- includes seeds the refine just created. A refused send restores it.
+    local trackedSeed = seedUid
+    local hadBaseline = false
+    local previousBaseline = nil
+    if trackedSeed > 0 then
+        hadBaseline = Refine._liveSeedBaseline[trackedSeed] ~= nil
+        previousBaseline = Refine._liveSeedBaseline[trackedSeed]
+        Refine.TrackLiveSeed(trackedSeed)
+    end
 
     local issueFrame = tonumber(StockPiler.FrameCounter) or 0
     Refine._engineIssueFrame = issueFrame
@@ -1731,10 +1742,16 @@ function Refine.IssueOne(intent, opId)
         end
     end
     if sent <= 0 then
+        if trackedSeed > 0 then
+            if hadBaseline then
+                Refine._liveSeedBaseline[trackedSeed] = previousBaseline
+            else
+                Refine._liveSeedBaseline[trackedSeed] = nil
+            end
+        end
         return done(false)
     end
 
-    Refine.TrackLiveSeed(seedUid)
     Refine._pendingByPlant[plantUid] = pending + sent
     if plantUid > 0 and seedUid > 0 then
         Refine._pendingSeedByPlant[plantUid] = seedUid
@@ -1852,16 +1869,32 @@ function Refine.ExpireStuckOutstanding()
     if not RP or not RP.ExpireStuck then
         return false
     end
+    local before = {}
+    if RP.Snapshot then
+        local snap = RP.Snapshot()
+        if type(snap) == "table" then
+            for seedUid, outstanding in pairs(snap) do
+                seedUid = tonumber(seedUid) or 0
+                outstanding = tonumber(outstanding) or 0
+                if seedUid > 0 and outstanding > 0 then
+                    before[seedUid] = outstanding
+                end
+            end
+        end
+    end
     local changed = RP.ExpireStuck() == true
     if changed then
-        -- Arm cooldown when pending cleared with no delivery.
-        for plantUid, seedUid in pairs(Refine._pendingSeedByPlant) do
-            seedUid = tonumber(seedUid) or 0
+        -- Cooldown only the seed whose outstanding actually expired.
+        for seedUid, _ in pairs(before) do
             local outstanding = RP.GetOutstanding and RP.GetOutstanding(seedUid) or 0
             if outstanding <= 0 then
                 ArmSeedBufferFailCooldown(seedUid)
-                Refine._pendingByPlant[plantUid] = nil
-                Refine._pendingSeedByPlant[plantUid] = nil
+                for plantUid, mapped in pairs(Refine._pendingSeedByPlant) do
+                    if (tonumber(mapped) or 0) == seedUid then
+                        Refine._pendingByPlant[plantUid] = nil
+                        Refine._pendingSeedByPlant[plantUid] = nil
+                    end
+                end
             end
         end
         Refine.InvalidateIntentCache()

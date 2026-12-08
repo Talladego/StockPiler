@@ -2,6 +2,16 @@
 
 Newest sections first. The release workflow reads the `## X.Y.Z` section for the version it packs and refuses to publish when that section is missing.
 
+## 1.1.7
+
+- AutoBrew no longer uses Pristine Arboreal Resin in place of Majestic Goldweed.
+- StockPiler tells you in chat when it can't find an ingredient for a brew.
+- AutoBrew no longer switches to practice brews while a watched potion it can brew still needs restocking.
+- If the vendor refuses one item, AutoBuy carries on with the rest and retries that item shortly after.
+- SkillUp leaves one plant when you still need it for a brew.
+- After you brew, the Craftable count drops by the number of potions the recipe makes.
+- Performance improvements.
+
 ## 1.1.6
 
 - Fixed an error that could stop AutoGrow after your harvests were tracked.

@@ -208,6 +208,7 @@ StockPiler.UpgradeSeed = {
 }
 
 load_module("Source/Planner/Planner.lua")
+load_module("Source/Planner/PlannerDump.lua")
 local P = StockPiler.Planner
 
 local function rowFor(seedCredit, seedUid, potionUid)

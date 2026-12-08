@@ -79,8 +79,9 @@ load_module("Source/Core/Util.lua")
 load_module("Source/Stores/KnowledgeStore.lua")
 load_module("Source/Knowledge/Items.lua")
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 load_module("Source/Knowledge/LearnBridge.lua")
-load_module("Source/View/Catalog.lua")
+load_module("Source/Knowledge/Catalog.lua")
 
 local SM = StockPiler.SeedMap
 local LB = StockPiler.LearnBridge

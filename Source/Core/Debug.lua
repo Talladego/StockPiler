@@ -136,20 +136,26 @@ function D.ReportProtectedCallFailure(context, err, quiet)
     _reporting = false
 end
 
+local function CaptureCall(fn, ...)
+    local function pack(...)
+        return { n = select("#", ...), ... }
+    end
+    return pack(pcall(fn, ...))
+end
+
 function D.TryCall(context, fn, ...)
     if type(fn) ~= "function" then
         D.ReportProtectedCallFailure(context, "expected function, got " .. type(fn))
         return false
     end
-    local results = { pcall(fn, ...) }
-    local ok = table.remove(results, 1)
-    if ok then
-        if #results == 0 then
+    local results = CaptureCall(fn, ...)
+    if results[1] then
+        if results.n <= 1 then
             return true
         end
-        return true, unpack(results)
+        return true, unpack(results, 2, results.n)
     end
-    D.ReportProtectedCallFailure(context, results[1])
+    D.ReportProtectedCallFailure(context, results[2])
     return false
 end
 
@@ -157,15 +163,14 @@ function D.TryCallQuiet(context, fn, ...)
     if type(fn) ~= "function" then
         return false
     end
-    local results = { pcall(fn, ...) }
-    local ok = table.remove(results, 1)
-    if ok then
-        if #results == 0 then
+    local results = CaptureCall(fn, ...)
+    if results[1] then
+        if results.n <= 1 then
             return true
         end
-        return true, unpack(results)
+        return true, unpack(results, 2, results.n)
     end
-    D.ReportProtectedCallFailure(context, results[1], true)
+    D.ReportProtectedCallFailure(context, results[2], true)
     return false
 end
 
@@ -280,6 +285,7 @@ end
 
 local _prevOnHyperLinkLButtonUp = nil
 local _chatLinkHooked = false
+local _chatLinkActive = false
 
 local function IsSp3ChatLink(linkData)
     if linkData == nil or type(wstring) ~= "table" or type(wstring.gsub) ~= "function" then
@@ -289,11 +295,20 @@ local function IsSp3ChatLink(linkData)
     if type(data) ~= "wstring" then
         data = towstring(tostring(data))
     end
-    local _, findCount = wstring.gsub(data, CHAT_LINK_TAG, L"")
-    return (tonumber(findCount) or 0) > 0
+    -- Link data is exactly SP: at the start. A later SP: is someone else's link.
+    if type(wstring.sub) == "function" then
+        return wstring.sub(data, 1, 3) == CHAT_LINK_TAG
+    end
+    return false
 end
 
 local function OnSp3HyperLinkLButtonUp(linkData, flags, x, y)
+    if _chatLinkActive ~= true then
+        if _prevOnHyperLinkLButtonUp then
+            return _prevOnHyperLinkLButtonUp(linkData, flags, x, y)
+        end
+        return
+    end
     if IsSp3ChatLink(linkData) then
         if StockPiler.Ui and StockPiler.Ui.ToggleWindow then
             StockPiler.Ui.ToggleWindow()
@@ -314,6 +329,7 @@ function D.InstallChatLinkHook()
         return
     end
     _prevOnHyperLinkLButtonUp = EA_ChatWindow.OnHyperLinkLButtonUp
+    _chatLinkActive = true
     EA_ChatWindow.OnHyperLinkLButtonUp = OnSp3HyperLinkLButtonUp
     _chatLinkHooked = true
 end
@@ -322,10 +338,14 @@ function D.UninstallChatLinkHook()
     if not _chatLinkHooked then
         return
     end
-    if type(EA_ChatWindow) == "table" and _prevOnHyperLinkLButtonUp ~= nil then
+    _chatLinkActive = false
+    if type(EA_ChatWindow) == "table"
+        and EA_ChatWindow.OnHyperLinkLButtonUp == OnSp3HyperLinkLButtonUp
+        and _prevOnHyperLinkLButtonUp ~= nil
+    then
         EA_ChatWindow.OnHyperLinkLButtonUp = _prevOnHyperLinkLButtonUp
+        _prevOnHyperLinkLButtonUp = nil
     end
-    _prevOnHyperLinkLButtonUp = nil
     _chatLinkHooked = false
 end
 

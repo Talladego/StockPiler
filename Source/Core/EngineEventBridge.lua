@@ -561,108 +561,130 @@ local function RunStage(name, fn)
     end
 end
 
+-- Stage bodies live at module scope so a frame does not allocate them.
+-- heavySlots and dt are frame fields; stage order is unchanged.
+local function StagePerf()
+    local Perf = StockPiler.Perf
+    if Perf and Perf.OnFrame and Perf.Available ~= true then
+        Perf.OnFrame(Bridge._stageDt)
+    end
+end
+
+local function StageGarden()
+    if StockPiler.Garden and StockPiler.Garden.FlushPendingSyncAll then
+        StockPiler.Garden.FlushPendingSyncAll()
+    end
+end
+
+local function StageSlots()
+    if Bridge.FlushPendingMainSlots() == true or Bridge.FlushPendingCraftSlots() == true then
+        Bridge._stageHeavySlots = true
+    end
+end
+
+local function StageSnapshot()
+    if StockPiler.Inventory and StockPiler.Inventory.FlushPendingSnapGen then
+        StockPiler.Inventory.FlushPendingSnapGen()
+    end
+end
+
+local function StageLearn()
+    if StockPiler.LearnBridge and StockPiler.LearnBridge.OnUpdateProcessed then
+        StockPiler.LearnBridge.OnUpdateProcessed()
+    end
+end
+
+local function StageRefine()
+    if StockPiler.Refine and StockPiler.Refine.OnUpdateProcessed then
+        StockPiler.Refine.OnUpdateProcessed(Bridge._stageDt)
+    elseif StockPiler.Refine and StockPiler.Refine.OnUpdate then
+        StockPiler.Refine.OnUpdate(Bridge._stageDt)
+    end
+end
+
+local function StageScheduler()
+    if StockPiler.Scheduler and StockPiler.Scheduler.OnUpdate then
+        local carried = tonumber(Bridge._pendingDt) or 0
+        Bridge._pendingDt = 0
+        local dt = (tonumber(Bridge._stageDt) or 0) + carried
+        StockPiler.Scheduler.OnUpdate(dt)
+    end
+end
+
+local function StageOpenPaint()
+    if StockPilerWindow and StockPilerWindow.FlushOpenPaint then
+        StockPilerWindow.FlushOpenPaint()
+    end
+    if StockPilerTabWatch and StockPilerTabWatch.FlushChromeRepaint then
+        StockPilerTabWatch.FlushChromeRepaint()
+    end
+end
+
+local function StageMacro()
+    if StockPiler.Macro and StockPiler.Macro.DrainEnabledSync then
+        StockPiler.Macro.DrainEnabledSync()
+    end
+    if StockPiler.Macro and StockPiler.Macro.DrainEnableReassert then
+        StockPiler.Macro.DrainEnableReassert()
+    end
+end
+
+local function StageHarvestTimer()
+    if StockPiler.CraftHarvestTimer and StockPiler.CraftHarvestTimer.OnUpdate then
+        StockPiler.CraftHarvestTimer.OnUpdate(Bridge._stageDt)
+    end
+end
+
+local function StageFooter()
+    local Sch = StockPiler.Scheduler
+    local holdFooter = Sch and Sch.SkipUiHoldFooter and Sch.SkipUiHoldFooter() == true
+    if not holdFooter and StockPilerWindow and StockPilerWindow.FlushPendingFooterRefresh then
+        StockPilerWindow.FlushPendingFooterRefresh()
+    end
+    if Sch and Sch.ClearSkipUiHoldFooter then
+        Sch.ClearSkipUiHoldFooter()
+    end
+end
+
+local function StageList()
+    if StockPilerWindow and StockPilerWindow.FlushPendingListRepopulate
+        and StockPilerWindow._repopulatePending == true
+    then
+        StockPilerWindow.FlushPendingListRepopulate()
+    end
+end
+
 local function RunUpdateProcessed(timeElapsed)
     StockPiler.FrameCounter = (tonumber(StockPiler.FrameCounter) or 0) + 1
+    Bridge._stageDt = timeElapsed
+    Bridge._stageHeavySlots = false
 
     -- Each stage is isolated. One throw must not stop later automation.
-    RunStage("perf", function()
-        local Perf = StockPiler.Perf
-        if Perf and Perf.OnFrame and Perf.Available ~= true then
-            Perf.OnFrame(timeElapsed)
-        end
-    end)
+    RunStage("perf", StagePerf)
+    RunStage("garden", StageGarden)
+    RunStage("slots", StageSlots)
+    RunStage("snapshot", StageSnapshot)
 
-    RunStage("garden", function()
-        if StockPiler.Garden and StockPiler.Garden.FlushPendingSyncAll then
-            StockPiler.Garden.FlushPendingSyncAll()
-        end
-    end)
-
-    local heavySlots = false
-    RunStage("slots", function()
-        if Bridge.FlushPendingMainSlots() == true or Bridge.FlushPendingCraftSlots() == true then
-            heavySlots = true
-        end
-    end)
-
-    RunStage("snapshot", function()
-        if StockPiler.Inventory and StockPiler.Inventory.FlushPendingSnapGen then
-            StockPiler.Inventory.FlushPendingSnapGen()
-        end
-    end)
-
+    local heavySlots = Bridge._stageHeavySlots == true
     if heavySlots ~= true then
-        RunStage("learn", function()
-            if StockPiler.LearnBridge and StockPiler.LearnBridge.OnUpdateProcessed then
-                StockPiler.LearnBridge.OnUpdateProcessed()
-            end
-        end)
+        RunStage("learn", StageLearn)
     end
 
-    RunStage("refine", function()
-        if StockPiler.Refine and StockPiler.Refine.OnUpdateProcessed then
-            StockPiler.Refine.OnUpdateProcessed(timeElapsed)
-        elseif StockPiler.Refine and StockPiler.Refine.OnUpdate then
-            StockPiler.Refine.OnUpdate(timeElapsed)
-        end
-    end)
+    RunStage("refine", StageRefine)
 
     if heavySlots ~= true then
-        RunStage("scheduler", function()
-            if StockPiler.Scheduler and StockPiler.Scheduler.OnUpdate then
-                local carried = tonumber(Bridge._pendingDt) or 0
-                Bridge._pendingDt = 0
-                local dt = (tonumber(timeElapsed) or 0) + carried
-                StockPiler.Scheduler.OnUpdate(dt)
-            end
-        end)
+        RunStage("scheduler", StageScheduler)
     else
         Bridge._pendingDt = (tonumber(Bridge._pendingDt) or 0) + (tonumber(timeElapsed) or 0)
     end
 
-    RunStage("open-paint", function()
-        if StockPilerWindow and StockPilerWindow.FlushOpenPaint then
-            StockPilerWindow.FlushOpenPaint()
-        end
-        if StockPilerTabWatch and StockPilerTabWatch.FlushChromeRepaint then
-            StockPilerTabWatch.FlushChromeRepaint()
-        end
-    end)
-
-    RunStage("macro", function()
-        if StockPiler.Macro and StockPiler.Macro.DrainEnabledSync then
-            StockPiler.Macro.DrainEnabledSync()
-        end
-        if StockPiler.Macro and StockPiler.Macro.DrainEnableReassert then
-            StockPiler.Macro.DrainEnableReassert()
-        end
-    end)
-
-    RunStage("harvest-timer", function()
-        if StockPiler.CraftHarvestTimer and StockPiler.CraftHarvestTimer.OnUpdate then
-            StockPiler.CraftHarvestTimer.OnUpdate(timeElapsed)
-        end
-    end)
-
-    RunStage("footer", function()
-        local Sch = StockPiler.Scheduler
-        local holdFooter = Sch and Sch.SkipUiHoldFooter and Sch.SkipUiHoldFooter() == true
-        if not holdFooter and StockPilerWindow and StockPilerWindow.FlushPendingFooterRefresh then
-            StockPilerWindow.FlushPendingFooterRefresh()
-        end
-        if Sch and Sch.ClearSkipUiHoldFooter then
-            Sch.ClearSkipUiHoldFooter()
-        end
-    end)
+    RunStage("open-paint", StageOpenPaint)
+    RunStage("macro", StageMacro)
+    RunStage("harvest-timer", StageHarvestTimer)
+    RunStage("footer", StageFooter)
 
     if heavySlots ~= true then
-        RunStage("list", function()
-            if StockPilerWindow and StockPilerWindow.FlushPendingListRepopulate
-                and StockPilerWindow._repopulatePending == true
-            then
-                StockPilerWindow.FlushPendingListRepopulate()
-            end
-        end)
+        RunStage("list", StageList)
     end
 end
 

@@ -73,6 +73,8 @@ local function WipePrivateRowLabels(fromRow, toRow)
     end
 end
 
+local clearTooltipActive = false
+
 local function InstallClearTooltipHook()
     if RecipeTooltip._origClearTooltip or not Tooltips or type(Tooltips.ClearTooltip) ~= "function" then
         return
@@ -83,7 +85,15 @@ local function InstallClearTooltipHook()
     end
     STOCK_TOOLTIP_ROWS = stockRows
     RecipeTooltip._origClearTooltip = Tooltips.ClearTooltip
-    Tooltips.ClearTooltip = function(...)
+    clearTooltipActive = true
+    local wrapper
+    wrapper = function(...)
+        if clearTooltipActive ~= true then
+            if RecipeTooltip._origClearTooltip then
+                return RecipeTooltip._origClearTooltip(...)
+            end
+            return
+        end
         -- Private DefaultTooltipRowN windows outlive a short tip. Raise NUM_ROWS so
         -- stock clear walks them; otherwise craft-button footer text (RMB hint)
         -- ghosts below the next tip background (any DefaultTooltip consumer).
@@ -93,19 +103,28 @@ local function InstallClearTooltipHook()
         if clearMax > stockRows then
             Tooltips.NUM_ROWS = clearMax
         end
-        local r = { RecipeTooltip._origClearTooltip(...) }
+        local results = { pcall(RecipeTooltip._origClearTooltip, ...) }
         if clearMax > stockRows then
             -- Belt: stock clear can miss rows if NUM_ROWS raced; wipe by name.
+            -- Restore even when the stock clear throws.
             WipePrivateRowLabels(stockRows + 1, clearMax)
             Tooltips.NUM_ROWS = stockRows
         end
         RecipeTooltip._raisedRows = nil
-        return unpack(r)
+        if results[1] ~= true then
+            error(results[2], 0)
+        end
+        return unpack(results, 2)
     end
+    RecipeTooltip._clearWrapper = wrapper
+    Tooltips.ClearTooltip = wrapper
 end
 
 function RecipeTooltip.Shutdown()
-    if Tooltips and RecipeTooltip._origClearTooltip then
+    clearTooltipActive = false
+    if Tooltips and RecipeTooltip._origClearTooltip
+        and Tooltips.ClearTooltip == RecipeTooltip._clearWrapper
+    then
         Tooltips.ClearTooltip = RecipeTooltip._origClearTooltip
     end
     RecipeTooltip._origClearTooltip = nil

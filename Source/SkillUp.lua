@@ -367,7 +367,7 @@ local function PlanRowLiveStillShort(row)
     end
     if row.isPlantWatch == true or tostring(row.kind or "") == "plant" then
         local plantKey = row.plantKey or row.potionKey
-        local watches = Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+        local watches = ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)()) or {}
         local watch = type(watches) == "table" and watches[plantKey] or nil
         if type(watch) ~= "table" then
             return true
@@ -391,7 +391,7 @@ local function PlanRowLiveStillShort(row)
     if key == "" or key == "seed_buffer" then
         return true
     end
-    local watches = Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = ((Watch.ReadWatches or Watch.GetWatches) and (Watch.ReadWatches or Watch.GetWatches)()) or {}
     local watch = type(watches) == "table" and watches[key] or nil
     if type(watch) ~= "table" then
         return true
@@ -455,7 +455,7 @@ function SkillUp.AllShortWatchesProgressBlocked()
 
     -- No plan snapshot: classify from Watch store + AG / skill gates.
     local Watch = StockPiler.Watch
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = Watch and ((Watch.ReadWatches or Watch.GetWatches) and (Watch.ReadWatches or Watch.GetWatches)()) or {}
     if type(watches) == "table" then
         for key, watch in pairs(watches) do
             if type(watch) == "table" and watch.enabled == true then
@@ -473,7 +473,7 @@ function SkillUp.AllShortWatchesProgressBlocked()
             end
         end
     end
-    local plantWatches = Watch and Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+    local plantWatches = Watch and ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)()) or {}
     if type(plantWatches) == "table" then
         local Inv = StockPiler.Inventory
         for plantKey, watch in pairs(plantWatches) do
@@ -2978,7 +2978,7 @@ function SkillUp.WatchDemandReserve(specOrUid)
     local need = 0
     local SM = StockPiler.SeedMap
 
-    local watches = Watch and Watch.GetWatches and Watch.GetWatches() or {}
+    local watches = Watch and ((Watch.ReadWatches or Watch.GetWatches) and (Watch.ReadWatches or Watch.GetWatches)()) or {}
     if type(watches) == "table" and RS then
         for key, watch in pairs(watches) do
             if type(watch) == "table" and watch.enabled == true then
@@ -3029,7 +3029,7 @@ function SkillUp.WatchDemandReserve(specOrUid)
         end
     end
 
-    local plantWatches = Watch and Watch.GetPlantWatches and Watch.GetPlantWatches() or {}
+    local plantWatches = Watch and ((Watch.ReadPlantWatches or Watch.GetPlantWatches) and (Watch.ReadPlantWatches or Watch.GetPlantWatches)()) or {}
     if type(plantWatches) == "table" then
         for plantKey, watch in pairs(plantWatches) do
             if type(watch) == "table" and watch.enabled == true then
@@ -4000,10 +4000,12 @@ local function ApoResinRefineUses(plantUid, seedUid, spec, bagCount, keepOne)
         return 0, 0
     end
     local surplus = SkillUp.PlantBrewSurplus(plantUid, seedUid, bagCount)
-    if keepOne == true and surplus > 1 then
+    -- keepOne leaves a plant for the brew. surplus == 1 used to refine that last plant.
+    -- The leftover path passes keepOne false, so a spare plant can still become resin.
+    if keepOne == true and surplus <= 1 then
+        return 0, surplus
+    elseif keepOne == true then
         surplus = surplus - 1
-    elseif keepOne == true and surplus < 1 then
-        return 0, 0
     elseif surplus < 1 then
         return 0, 0
     end

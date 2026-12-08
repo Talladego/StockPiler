@@ -166,6 +166,7 @@ StockPilerTabPlants.OnSearchChanged()
 eq(plantLists, 0, "plant search does not rebuild the catalog")
 
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 local spec = { key = "scales", role = "main", name = "" }
 scans = 0
 StockPiler.SeedMap.IsGrowableSpec(spec)

@@ -64,6 +64,7 @@ StockPiler = {
 }
 
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 local SM = StockPiler.SeedMap
 local orig = SM.IsSeedPacketUid
 SM.IsSeedPacketUid = function(uid)

@@ -88,6 +88,8 @@ load_module("Source/Knowledge/MaterialSpec.lua")
 load_module("Source/Knowledge/MaterialExceptions.lua")
 load_module("Source/Knowledge/Items.lua")
 load_module("Source/Knowledge/RecipeSpec.lua")
+load_module("Source/Knowledge/RecipeSpecTail.lua")
+load_module("Source/Knowledge/RecipeLinkCodec.lua")
 load_module("Source/View/RecipeLink.lua")
 
 local RS = StockPiler.RecipeSpec

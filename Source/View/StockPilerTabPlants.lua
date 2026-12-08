@@ -98,7 +98,14 @@ local function CompareRows(a, b, column, ascending)
         end
         return not less
     end
-    if column == "level" then
+    if column == "name" then
+        local na = string.lower(ToNarrow(a.name))
+        local nb = string.lower(ToNarrow(b.name))
+        if na == nb then
+            return CompareName(a, b)
+        end
+        return finish(na < nb)
+    elseif column == "level" then
         if (a.levelNum or 0) == (b.levelNum or 0) then
             return CompareName(a, b)
         end
@@ -295,6 +302,15 @@ local function PlantPasses(row, nameFilter, effectFilter, levelFilter)
     return true
 end
 
+local function PlantFilterKey(nameFilter, effectFilter, levelFilter)
+    nameFilter = tostring(nameFilter or "")
+    effectFilter = tostring(effectFilter or "")
+    levelFilter = tostring(tonumber(levelFilter) or 0)
+    return tostring(#nameFilter) .. ":" .. nameFilter
+        .. tostring(#effectFilter) .. ":" .. effectFilter
+        .. ":" .. levelFilter
+end
+
 local function PlantListCacheKey()
     local know = 0
     local watch = 0
@@ -327,6 +343,7 @@ local function BuildVisibleList()
                 rows[#rows + 1] = row
             end
         end
+        StockPilerTabPlants._listFilterKey = PlantFilterKey(nameFilter, effectFilter, levelFilter)
         CommitPlantRows(rows)
         return
     end
@@ -342,7 +359,9 @@ local function BuildVisibleList()
     for i = 1, #plants do
         local plant = plants[i]
         local plantKey = plant.plantKey
-        local watch = Catalog and Catalog.GetPlantWatch and Catalog.GetPlantWatch(plantKey)
+        local Watch = StockPiler.Watch
+        local plantFn = Watch and (Watch.ReadPlantWatch or Watch.GetPlantWatch)
+        local watch = (plantFn and plantFn(plantKey))
             or { enabled = false, targetStock = 40 }
         local watched = watch.enabled == true
         local have = tonumber(plant.have) or 0
@@ -402,6 +421,7 @@ local function BuildVisibleList()
 
     StockPilerTabPlants._builtRows = builtRows
     StockPilerTabPlants._builtKey = cacheKey
+    StockPilerTabPlants._listFilterKey = PlantFilterKey(nameFilter, effectFilter, levelFilter)
     local visible = {}
     for i = 1, #builtRows do
         local row = builtRows[i]
@@ -441,12 +461,66 @@ function StockPilerTabPlants.Initialize()
     StockPilerTabPlants.Refresh()
 end
 
-function StockPilerTabPlants.PaintTabSwitch()
-    if type(StockPilerTabPlants.listData) == "table" and #StockPilerTabPlants.listData > 0 then
-        StockPilerTabPlants.PatchLiveHave()
-        if DoesWindowExist("SPTabPlantsList") then
-            StockPilerTabPlants.UpdateRows()
+local function SyncEffectComboSelection()
+    if not (StockPiler.ViewList and StockPiler.ViewList.SyncEffectCombo) then
+        return
+    end
+    StockPiler.ViewList.SyncEffectCombo(
+        "SPTabPlantsEffectCombo",
+        (GetSettings().plantEffectFilter) or "",
+        nil,
+        "plant"
+    )
+end
+
+local function SyncLevelComboSelection()
+    local combo = "SPTabPlantsLevelCombo"
+    if not DoesWindowExist(combo) or type(ComboBoxSetSelectedMenuItem) ~= "function" then
+        return
+    end
+    local current = tonumber(GetSettings().plantLevelFilter) or 0
+    local selected = 1
+    for i = 1, #LEVEL_FILTERS do
+        if LEVEL_FILTERS[i] == current then
+            selected = i
+            break
         end
+    end
+    ComboBoxSetSelectedMenuItem(combo, selected)
+end
+
+function StockPilerTabPlants.PaintTabSwitch()
+    if not DoesWindowExist("SPTabPlants") then
+        return
+    end
+    PaintClearButton()
+    local effectSig = StockPiler.ViewList.EffectFilterSignature("plant")
+    if effectSig ~= StockPilerTabPlants._effectSig then
+        StockPilerTabPlants._effectSig = effectSig
+        InitEffectCombo()
+    else
+        SyncEffectComboSelection()
+    end
+    SyncLevelComboSelection()
+    UpdateSortHeaders()
+    local cacheKey = PlantListCacheKey()
+    local listData = StockPilerTabPlants.listData
+    local listCount = type(listData) == "table" and #listData or 0
+    local indices = SPTabPlantsList and SPTabPlantsList.PopulatorIndices
+    local hasPopulated = type(indices) == "table" and next(indices) ~= nil
+    local settings = GetSettings()
+    local cacheWarm = StockPilerTabPlants._builtKey == cacheKey
+        and type(StockPilerTabPlants._builtRows) == "table"
+        and StockPilerTabPlants._listFilterKey == PlantFilterKey(
+            type(settings) == "table" and string.lower(tostring(settings.plantNameFilter or "")) or "",
+            type(settings) == "table" and settings.plantEffectFilter or "",
+            type(settings) == "table" and settings.plantLevelFilter or 0
+        )
+    if cacheWarm and listCount > 0 and hasPopulated then
+        if StockPilerTabPlants.PatchLiveHave then
+            StockPilerTabPlants.PatchLiveHave()
+        end
+        StockPilerTabPlants.UpdateRows()
         return
     end
     StockPilerTabPlants.Refresh()
@@ -459,7 +533,10 @@ function StockPilerTabPlants.Refresh()
     if effectSig ~= StockPilerTabPlants._effectSig then
         StockPilerTabPlants._effectSig = effectSig
         InitEffectCombo()
+    else
+        SyncEffectComboSelection()
     end
+    SyncLevelComboSelection()
     local prevKey = StockPilerTabPlants._listStructureKey
     BuildVisibleList()
     local keyChanged = prevKey ~= StockPilerTabPlants._listStructureKey
@@ -590,7 +667,8 @@ function StockPilerTabPlants.OnToggleWatch()
     if not (Watch and Watch.SetPlantEnabled) then
         return
     end
-    local cur = Watch.GetPlantWatch and Watch.GetPlantWatch(data.plantKey)
+    local plantFn = Watch.ReadPlantWatch or Watch.GetPlantWatch
+    local cur = plantFn and plantFn(data.plantKey)
     local enable = not (cur and cur.enabled == true)
     local win = SystemData.ActiveWindow.name
     if enable then

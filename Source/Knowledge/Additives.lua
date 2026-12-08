@@ -10,6 +10,10 @@ local AD = StockPiler.Additives
 --- flag back, including when the call errors or returns nil. Never clear a
 --- flag that the call itself raised.
 local function RestorePendingItemsDirty(hadItemsDirty)
+    local VL = StockPiler.ViewList
+    if VL and VL.RestorePendingItemsDirty then
+        return VL.RestorePendingItemsDirty(hadItemsDirty)
+    end
     if hadItemsDirty ~= true then
         return
     end
@@ -36,6 +40,10 @@ local function CraftBonusRefs()
 end
 
 local function SignedBonus(val)
+    local VL = StockPiler.ViewList
+    if VL and VL.SignedBonus then
+        return VL.SignedBonus(val)
+    end
     val = tonumber(val) or 0
     if val > 32767 then
         return val - 65536

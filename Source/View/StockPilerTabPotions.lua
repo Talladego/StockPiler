@@ -411,7 +411,7 @@ end
 
 --- Structural cache only. Bag snaps update Have via PatchLiveHave so a tab
 --- switch after inventory churn does not rebuild fingerprint stats for every row.
-local function PotionListCacheKey(effectFilter)
+local function PotionListCacheKey()
     local know = 0
     local watch = 0
     if StockPiler.Knowledge and StockPiler.Knowledge.GetGen then
@@ -428,9 +428,19 @@ local function PotionListCacheKey(effectFilter)
     if StockPiler.RecipeSpec and StockPiler.RecipeSpec.GetRecipeDisplayGen then
         display = tonumber(StockPiler.RecipeSpec.GetRecipeDisplayGen()) or 0
     end
+    -- Effect filter is applied while reading the cache, so it is not part of
+    -- the key. Changing only the effect filter must not rebuild every row.
     return tostring(know) .. ":" .. tostring(watch)
         .. ":" .. tostring(stats) .. ":" .. tostring(display)
-        .. ":" .. tostring(effectFilter or "")
+end
+
+--- Name and effect filters used to fill listData. Length prefixes keep a
+--- colon inside a search from looking like the separator.
+local function ListFilterKey(nameFilter, effectFilter)
+    nameFilter = tostring(nameFilter or "")
+    effectFilter = tostring(effectFilter or "")
+    return tostring(#nameFilter) .. ":" .. nameFilter
+        .. tostring(#effectFilter) .. ":" .. effectFilter
 end
 
 local function BuildVisibleList()
@@ -441,7 +451,7 @@ local function BuildVisibleList()
     local nameFilter = s.potionNameFilter or ""
     local effectFilter = s.potionEffectFilter or ""
     local rows = {}
-    local cacheKey = PotionListCacheKey(effectFilter)
+    local cacheKey = PotionListCacheKey()
     if StockPilerTabPotions._builtKey == cacheKey
         and type(StockPilerTabPotions._builtRows) == "table"
     then
@@ -452,6 +462,7 @@ local function BuildVisibleList()
                 rows[#rows + 1] = row
             end
         end
+        StockPilerTabPotions._listFilterKey = ListFilterKey(nameFilter, effectFilter)
         CommitPotionRows(rows)
         return
     end
@@ -472,7 +483,10 @@ local function BuildVisibleList()
         local potion = potions[i]
         local potionKey = potion.potionRecipeKey or potion.potionKey
         local potionBase = potion.potion or potion
-        local watch = Catalog and Catalog.GetWatch and Catalog.GetWatch(potionKey)
+        local Watch = StockPiler.Watch
+        local watchFn = Watch and (Watch.ReadWatch or Watch.GetWatch)
+        local watch = (watchFn and watchFn(potionKey))
+            or (Catalog and Catalog.GetWatch and Catalog.GetWatch(potionKey))
             or { enabled = false, targetStock = 40 }
         local watched = watch.enabled == true
         local have = Catalog and Catalog.PotionHaveCombined and Catalog.PotionHaveCombined(potionBase) or 0
@@ -597,6 +611,7 @@ local function BuildVisibleList()
 
     StockPilerTabPotions._builtRows = builtRows
     StockPilerTabPotions._builtKey = cacheKey
+    StockPilerTabPotions._listFilterKey = ListFilterKey(nameFilter, effectFilter)
     CommitPotionRows(rows)
 end
 
@@ -729,15 +744,22 @@ function StockPilerTabPotions.PaintTabSwitch()
         SyncEffectComboSelection()
     end
     UpdateSortHeaders()
-    local s = GetSettings()
-    local effectFilter = (type(s) == "table" and s.potionEffectFilter) or ""
-    local cacheKey = PotionListCacheKey(effectFilter)
+    local cacheKey = PotionListCacheKey()
     local listData = StockPilerTabPotions.listData
     local listCount = type(listData) == "table" and #listData or 0
     local indices = SPTabPotionsList and SPTabPotionsList.PopulatorIndices
     local hasPopulated = type(indices) == "table" and next(indices) ~= nil
+    local settings = GetSettings()
+    -- _builtKey ignores the effect filter so a filter change can reuse rows.
+    -- listData itself is already filtered, so a warm tab switch must be the
+    -- same name and effect filter that produced it. InitEffectCombo can clear
+    -- an invalid effect before this check.
     local cacheWarm = StockPilerTabPotions._builtKey == cacheKey
         and type(StockPilerTabPotions._builtRows) == "table"
+        and StockPilerTabPotions._listFilterKey == ListFilterKey(
+            type(settings) == "table" and settings.potionNameFilter or "",
+            type(settings) == "table" and settings.potionEffectFilter or ""
+        )
     if cacheWarm and listCount > 0 and hasPopulated then
         if StockPilerTabPotions.PatchLiveHave then
             StockPilerTabPotions.PatchLiveHave()

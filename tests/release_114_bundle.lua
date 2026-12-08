@@ -364,6 +364,7 @@ StockPiler.Scheduler = Sch
 
 load_module("Source/Stores/PlanSnapshotStore.lua")
 load_module("Source/Planner/Planner.lua")
+load_module("Source/Planner/PlannerDump.lua")
 local P = StockPiler.Planner
 
 local function resetPlan()
@@ -593,6 +594,7 @@ eq(rows[1].statusText, "plan.status.buy_ingredients", "vendor-only contested tex
 
 StockPiler.ViewList = { OnRowChildMouseOver = function() end }
 load_module("Source/View/StockPilerTabWatch.lua")
+load_module("Source/View/StockPilerTabWatchTips.lua")
 
 local shown = nil
 Tooltips = {

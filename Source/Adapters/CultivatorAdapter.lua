@@ -514,7 +514,9 @@ local function InstallPlantCascadeGuard()
             and type(WindowGetShowing) == "function"
         then
             for name, on in pairs(shown) do
-                if on == true and WindowGetShowing(name) == false then
+                -- WindowGetShowing errors when the window was never created.
+                local exists = type(DoesWindowExist) ~= "function" or DoesWindowExist(name) == true
+                if on == true and exists and WindowGetShowing(name) == false then
                     WindowSetShowing(name, true)
                 end
             end

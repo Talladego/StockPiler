@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ModuleFile xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-    <UiMod name="StockPiler" version="1.1.6" date="2026-10-31">
+    <UiMod name="StockPiler" version="1.1.7" date="2026-12-08">
         <Author name="Talladego" email="" />
         <Description text="Stock potions and plants. Grow, buy, and brew toward the amounts you set." />
         <VersionSettings gameVersion="1.4.8" windowsVersion="1.0" savedVariablesVersion="1.0" />
@@ -45,17 +45,21 @@
             <File name="Source/Knowledge/Items.lua" />
             <File name="Source/Knowledge/Classify.lua" />
             <File name="Source/Knowledge/RecipeSpec.lua" />
+            <File name="Source/Knowledge/RecipeSpecTail.lua" />
             <File name="Source/Stores/WatchStore.lua" />
             <File name="Source/Stores/InventoryStore.lua" />
+            <File name="Source/View/ItemTooltip.lua" />
             <File name="Source/Knowledge/BrewLearn.lua" />
             <File name="Source/Knowledge/WaremuPlantSeeds.lua" />
             <File name="Source/Knowledge/SeedMap.lua" />
+            <File name="Source/Knowledge/SeedMapLadders.lua" />
             <File name="Source/Knowledge/Additives.lua" />
             <File name="Source/Knowledge/LearnBridge.lua" />
             <File name="Source/Stores/GardenStore.lua" />
             <File name="Source/Stores/RefinePipelineStore.lua" />
             <File name="Source/Stores/PlanSnapshotStore.lua" />
             <File name="Source/Planner/Planner.lua" />
+            <File name="Source/Planner/PlannerDump.lua" />
             <File name="Source/Grow.lua" />
             <File name="Source/SkillUp.lua" />
             <File name="Source/UpgradeSeed.lua" />
@@ -65,6 +69,7 @@
             <File name="Source/Buy.lua" />
             <File name="Source/Macro/Macro.lua" />
             <File name="Source/Macro/CraftHarvestTimer.lua" />
+            <File name="Source/Knowledge/Catalog.lua" />
             <File name="Source/View/HarvestChrome.lua" />
             <File name="Source/View/HarvestTooltip.lua" />
             <File name="Source/View/BrewChrome.lua" />
@@ -72,9 +77,9 @@
             <File name="Source/View/CraftTooltip.lua" />
             <File name="Source/View/CraftButton.xml" />
             <File name="Source/View/CraftButton.lua" />
-            <File name="Source/View/Catalog.lua" />
             <File name="Source/View/ViewList.lua" />
             <File name="Source/View/RecipeTooltip.lua" />
+            <File name="Source/Knowledge/RecipeLinkCodec.lua" />
             <File name="Source/View/RecipeLink.lua" />
             <File name="Source/View/RecipeShare.xml" />
             <File name="Source/View/RecipeShare.lua" />

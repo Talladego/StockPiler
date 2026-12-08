@@ -78,6 +78,73 @@ local function LogBrew(msg)
     end
 end
 
+Brew.MISSING_INGREDIENT_SEC = 60
+
+--- Same recipe stays quiet until the bags change or 60 seconds pass.
+--- Either one is enough to speak again. Session memory only, keyed by recipe.
+local function RecipeMissKey(job)
+    if type(job) ~= "table" then
+        return ""
+    end
+    local key = tostring(job.recipeSpecKey or "")
+    if key == "" and type(job.recipe) == "table" then
+        key = tostring(job.recipe.recipeSpecKey or job.recipe.key or job.recipe.id or "")
+    end
+    if key == "" and type(job.row) == "table" then
+        key = tostring(job.row.potionRecipeKey or job.row.potionKey or job.row.id or "")
+    end
+    return key
+end
+
+local function BagSnapGen()
+    local Inv = StockPiler.Inventory
+    if Inv and Inv.GetSnapGen then
+        return tonumber(Inv.GetSnapGen()) or 0
+    end
+    return 0
+end
+
+local function NoteMissingIngredient(role)
+    role = tostring(role or "")
+    if role ~= "extender" and role ~= "stabilizer" and role ~= "goldweed" then
+        return
+    end
+    local job = Brew._job
+    if type(job) == "table" and job._toldMissingIngredient == true then
+        return
+    end
+    local key = RecipeMissKey(job)
+    local now = NowSec()
+    local gen = BagSnapGen()
+    local window = tonumber(Brew.MISSING_INGREDIENT_SEC) or 60
+    if type(Brew._missingIngredientNote) ~= "table" then
+        Brew._missingIngredientNote = {}
+    end
+    local prev = Brew._missingIngredientNote[key]
+    if type(prev) == "table" then
+        local age = now - (tonumber(prev.at) or 0)
+        if age < 0 then
+            age = 0
+        end
+        local sameBag = (tonumber(prev.gen) or -1) == gen
+        if sameBag and age < window then
+            if type(job) == "table" then
+                job._toldMissingIngredient = true
+            end
+            return
+        end
+    end
+    if type(job) == "table" then
+        job._toldMissingIngredient = true
+    end
+    Brew._missingIngredientNote[key] = { at = now, gen = gen }
+    LogBrew("load miss " .. role)
+    if StockPiler.T and StockPiler.Debug and StockPiler.Debug.Notify then
+        local label = StockPiler.T("material.role." .. role)
+        StockPiler.Debug.Notify(StockPiler.T("brew.missing_ingredient", { role = label }))
+    end
+end
+
 local function AA()
     return StockPiler.ApothecaryAdapter
 end
@@ -292,6 +359,33 @@ local function RowCanPrematureLoad(row)
         return false
     end
     return row.seedBufferShort ~= true
+end
+
+--- A short watch that can be loaded or brewed now. Practice brewing waits
+--- only for that. craftable is the cached bag count; early load reuses
+--- RowCanPrematureLoad. A craftable of 0 does not hold practice brewing.
+local function WatchStillNeedsPotions(row)
+    if type(row) ~= "table" then
+        return false
+    end
+    if row.skillUp == true or row.kind == "plant" or row.isPlantWatch == true then
+        return false
+    end
+    local key = row.potionKey or row.potionRecipeKey or row.id
+    if key == nil or tostring(key) == "" then
+        return false
+    end
+    local needs = RowNeedsMorePotions(row)
+    if needs == false then
+        return false
+    end
+    if needs ~= true and (tonumber(row.potionDeficit) or 0) <= 0 then
+        return false
+    end
+    if (tonumber(row.craftable) or 0) > 0 then
+        return true
+    end
+    return RowCanPrematureLoad(row) == true
 end
 
 local function CompareReadyWatch(a, b)
@@ -589,18 +683,23 @@ local function BrewRespectGrowReserve()
 end
 
 --- Same slot gate as a manual Apothecary drop. Bonus-thin copies stay eligible.
-local function WindowAcceptsBrewItem(item, wantSpec)
+--- craftSlot is the step's real slot. Without it, container is 0, main is 1,
+--- and other roles fall back to the first ingredient slot.
+local function WindowAcceptsBrewItem(item, wantSpec, craftSlot)
     local AA = StockPiler.ApothecaryAdapter
     if not (AA and AA.ItemIsAllowedInSlot) or type(item) ~= "table" then
         return true
     end
-    local role = type(wantSpec) == "table" and tostring(wantSpec.role or "") or ""
-    local slotType = type(wantSpec) == "table" and tonumber(wantSpec.slotType) or 0
-    local craftSlot = 2
-    if role == "container" or slotType == 5 or slotType == 6 then
-        craftSlot = 0
-    elseif role == "main" or slotType == 2 then
-        craftSlot = 1
+    craftSlot = tonumber(craftSlot)
+    if craftSlot == nil then
+        local role = type(wantSpec) == "table" and tostring(wantSpec.role or "") or ""
+        local slotType = type(wantSpec) == "table" and tonumber(wantSpec.slotType) or 0
+        craftSlot = 2
+        if role == "container" or slotType == 5 or slotType == 6 then
+            craftSlot = 0
+        elseif role == "main" or slotType == 2 then
+            craftSlot = 1
+        end
     end
     return AA.ItemIsAllowedInSlot(item, craftSlot) == true
 end
@@ -610,7 +709,7 @@ end
 --- Incomplete mains: prefer boundUid, else ProductMatches twins. Rejects seeds.
 --- `reserved` tracks qty already claimed by earlier load steps (same bag slot).
 --- Future UI toggle: Persistence brewPreferNonGrowableFirst (default on).
-local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved)
+local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved, craftSlot)
     local MS = StockPiler.MaterialSpec
     local SM = StockPiler.SeedMap
     local BA = StockPiler.BagAdapter
@@ -674,7 +773,7 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved)
             if bagSlot and bagSlot > 0 then
                 local live = tonumber(item and (item.stackCount or item.stackcount)) or 1
                 if availQty(bagType, bagSlot, live) >= 1
-                    and WindowAcceptsBrewItem(item, wantSpec)
+                    and WindowAcceptsBrewItem(item, wantSpec, craftSlot)
                 then
                     fallbackSlot, fallbackItem, fallbackType, fallbackUid = bagSlot, item, bagType, bound
                 end
@@ -687,6 +786,7 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved)
     local bestIsCraft = false
     local bestIsGrowable = false
     local bestIsPlayerBound = false
+    local bestFit = "exact"
 
     local function consider(bagSlot, item, bagType, isCraft)
         if type(item) ~= "table" or (tonumber(bagSlot) or 0) <= 0 then
@@ -731,18 +831,36 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved)
         if uid > 0 and Brew.IsRejectedCraftUid and Brew.IsRejectedCraftUid(uid) == true then
             return
         end
-        if WindowAcceptsBrewItem(item, wantSpec) ~= true then
+        if WindowAcceptsBrewItem(item, wantSpec, craftSlot) ~= true then
             return
         end
         local growable = itemIsGrowable(item)
         -- Bound to Player (boundToPlayer). Spend that stack before an unbound twin.
         local playerBound = item.boundToPlayer == true
+        -- Stat-identical substitutes rank ahead of a higher-multiplier cover.
+        local fit = "exact"
+        local wrole = type(wantSpec) == "table" and tostring(wantSpec.role or "") or ""
+        if (wrole == "stabilizer" or wrole == "goldweed")
+            and MS.StabilizerFit and MS.FromItemDataCached
+        then
+            local parsed = MS.FromItemDataCached(item, wrole)
+            local got = MS.StabilizerFit(parsed, wantSpec)
+            if got == "exact" or got == "cover" then
+                fit = got
+            end
+        end
+        local bothExact = fit == "exact" and bestFit == "exact"
         local take = false
         if bestSlot <= 0 then
             take = true
-        elseif playerBound and not bestIsPlayerBound then
+        elseif fit == "exact" and bestFit ~= "exact" then
+            -- The recipe's own stats beat a stand-in, even a bound one.
             take = true
-        elseif (not playerBound) and bestIsPlayerBound then
+        elseif fit ~= "exact" and bestFit == "exact" then
+            take = false
+        elseif bothExact and playerBound and not bestIsPlayerBound then
+            take = true
+        elseif bothExact and (not playerBound) and bestIsPlayerBound then
             take = false
         elseif preferNonGrowable and (not growable) and bestIsGrowable then
             -- Spend butcher/vendor twins before cult plants (bonus stock).
@@ -765,6 +883,7 @@ local function FindCraftingBagItemBySpec(wantSpec, exemplarUid, reserved)
             bestIsCraft = isCraft == true
             bestIsGrowable = growable == true
             bestIsPlayerBound = playerBound == true
+            bestFit = fit
         end
     end
 
@@ -1289,6 +1408,13 @@ function Brew.PickReadyWatch()
         end
         if best ~= nil then
             return best
+        end
+        -- Only a short watch that can brew now owns the session. A watch
+        -- with nothing craftable is waiting on grows or mats, so practice runs.
+        for i = 1, #rows do
+            if WatchStillNeedsPotions(rows[i]) then
+                return nil
+            end
         end
     end
     -- Idle SkillUp Apo: invent a stable board from surplus mats.
@@ -1976,12 +2102,15 @@ local function AdvanceLoadJob()
                     then
                         want = StockPiler.RecipeSpec.ResolveSlotSpec(pre)
                     end
-                    local bagSlot, _, bagType = FindCraftingBagItemBySpec(want, exemplarUid, reserved)
+                    local bagSlot, _, bagType = FindCraftingBagItemBySpec(
+                        want, exemplarUid, reserved, pre.craftingSlot
+                    )
                     if not (bagSlot > 0) then
                         LogBrew(string.format(
                             "load preflight-miss role=%s exemplar=%s - abort before AddItem",
                             tostring(pre.role), tostring(exemplarUid)
                         ))
+                        NoteMissingIngredient(pre.role)
                         AbortIncompleteLoad("preflight-miss-" .. tostring(pre.role or "?"))
                         return false
                     end
@@ -2146,7 +2275,9 @@ local function AdvanceLoadJob()
         if type(job.reserved) ~= "table" then
             job.reserved = {}
         end
-        local bagSlot, item, bagType, matchedUid = FindCraftingBagItemBySpec(want, exemplarUid, job.reserved)
+        local bagSlot, item, bagType, matchedUid = FindCraftingBagItemBySpec(
+            want, exemplarUid, job.reserved, StepCraftSlot(slot)
+        )
         if bagSlot > 0 and a.AddItemToCrafting then
             local craftSlot = StepCraftSlot(slot)
             local added = a.AddItemToCrafting(craftSlot, bagSlot, bagType, item)
@@ -2182,6 +2313,7 @@ local function AdvanceLoadJob()
                 "load miss role=%s exemplar=%s - abort exact recipe load",
                 tostring(slot.role), tostring(exemplarUid)
             ))
+            NoteMissingIngredient(slot.role)
             AbortIncompleteLoad("load-miss-" .. tostring(slot.role or "?"))
             return false
         end
@@ -2897,6 +3029,15 @@ local function SyncWatchLiveCountsAfterBrew()
     end
 end
 
+--- Bottles one craft consumes. Unknown or non-positive yield counts as one.
+local function OneBrewYield(session)
+    local yield = math.floor((tonumber(session and session.recipeYield) or 0) + 1e-9)
+    if yield < 1 then
+        yield = 1
+    end
+    return yield
+end
+
 --- After a brew completes: sync live stock; unload when target met or no longer Ready.
 function Brew.RefreshSessionAfterBrew()
     local session = GetSession()
@@ -2912,6 +3053,7 @@ function Brew.RefreshSessionAfterBrew()
     if session.skillUp == true then
         Brew._brewHaveBefore = nil
         if session.craftable ~= nil then
+            -- Practice craftable is a craft count, not bottles, so one brew is 1.
             session.craftable = math.max(0, (tonumber(session.craftable) or 0) - 1)
         end
         local stillValid = Brew.ValidateApothecaryPerform() == true
@@ -2943,7 +3085,7 @@ function Brew.RefreshSessionAfterBrew()
     end
     Brew._brewHaveBefore = nil
     if session.craftable ~= nil then
-        session.craftable = math.max(0, (tonumber(session.craftable) or 0) - 1)
+        session.craftable = math.max(0, (tonumber(session.craftable) or 0) - OneBrewYield(session))
     end
     -- Live-patch Watch rows (stock/status/craftable) before unload gate.
     SyncWatchLiveCountsAfterBrew()

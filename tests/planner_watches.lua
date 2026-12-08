@@ -181,6 +181,7 @@ StockPiler.Watch = {
 
 load_module("Source/Stores/PlanSnapshotStore.lua")
 load_module("Source/Planner/Planner.lua")
+load_module("Source/Planner/PlannerDump.lua")
 local P = StockPiler.Planner
 
 local function reset()
@@ -1196,6 +1197,62 @@ local function testBuildSliceRestartCap()
     StockPiler.Debug = nil
 end
 
+local function testGoldweedStandInNotShared()
+    local gold = { key = "goldweed", role = "stabilizer", slotType = 10 }
+    local resin = { key = "resin", role = "stabilizer", slotType = 1 }
+    H.items = {
+        {
+            uniqueID = 3020048,
+            stackCount = 4,
+            pk = "goldweed",
+            matches = { goldweed = true, resin = true },
+            fit = { goldweed = "exact", resin = "cover" },
+        },
+    }
+    H.watches = {
+        ["uid:1"] = { enabled = true, autoGrow = true, targetStock = 2 },
+        ["uid:2"] = { enabled = true, autoGrow = true, targetStock = 4 },
+    }
+    H.recipes = {
+        ["uid:1"] = {
+            recipeKey = "rGold", recipeYield = 1, out = 1,
+            slots = { { spec = gold, perCraft = 1, role = "stabilizer" } },
+        },
+        ["uid:2"] = {
+            recipeKey = "rResin", recipeYield = 1, out = 2,
+            slots = { { spec = resin, perCraft = 1, role = "stabilizer" } },
+        },
+    }
+    local MS = StockPiler.MaterialSpec
+    local prevFit = MS.StabilizerFit
+    local prevParse = MS.FromItemDataCached
+    MS.FromItemDataCached = function(item)
+        return item
+    end
+    MS.StabilizerFit = function(item, spec)
+        return type(item) == "table" and type(item.fit) == "table" and item.fit[spec.key] or nil
+    end
+    reset()
+    P.WarmSpecHaveCacheForWatches()
+    local goldHave = P.CountItemsMatchingSpec(gold)
+    local resinHave = P.CountItemsMatchingSpec(resin)
+    eq(goldHave, 2, "Goldweed recipes keep their exact demand from the stack")
+    eq(resinHave, 2, "leftover Goldweed counts toward the Resin recipe")
+    eq(goldHave + resinHave <= 4, true, "the shared stack is not counted twice")
+
+    H.watches = {
+        ["uid:2"] = { enabled = true, autoGrow = true, targetStock = 4 },
+    }
+    reset()
+    P.WarmSpecHaveCacheForWatches()
+    local onlyResin = P.CountItemsMatchingSpec(resin)
+    eq(onlyResin > 0, true, "a Resin recipe with only Goldweed shows craftable stock")
+    local crafts = math.floor(onlyResin / 1)
+    eq(crafts > 0, true, "that stock brews at least one Resin potion")
+    MS.StabilizerFit = prevFit
+    MS.FromItemDataCached = prevParse
+end
+
 testSameOutput()
 testCoveredReserve()
 testWarmHave()
@@ -1205,6 +1262,7 @@ testBuildFlagsClearOnError()
 testNeedSkillClearsWhenApoCrosses()
 testColdDemandPlantAndPotion()
 testWarmHaveSliceMatchesSync()
+testGoldweedStandInNotShared()
 testWarmHaveSliceRestartsOnSnap()
 testWarmHaveSlotFilter()
 testThinContainerProductKey()

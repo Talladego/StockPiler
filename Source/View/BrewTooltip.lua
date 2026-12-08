@@ -135,9 +135,40 @@ local function RowSessionPhase(row)
     if phase == "idle" then
         return "idle"
     end
-    local rowKey = tostring(row.potionRecipeKey or row.id or row.potionKey or "")
-    local sessKey = tostring(session.potionRecipeKey or session.potionKey or session.rowId or "")
-    if rowKey ~= "" and sessKey ~= "" and rowKey == sessKey then
+    local function filled(value)
+        value = tostring(value or "")
+        if value == "" then
+            return nil
+        end
+        return value
+    end
+    local rowRecipe = filled(row.potionRecipeKey)
+    local sessRecipe = filled(session.potionRecipeKey)
+    -- A shared potion id must not select a different recipe.
+    if rowRecipe ~= nil and sessRecipe ~= nil and rowRecipe ~= sessRecipe then
+        return "idle"
+    end
+    local matched = false
+    if rowRecipe ~= nil and rowRecipe == sessRecipe then
+        matched = true
+    elseif filled(row.id) ~= nil and filled(row.id) == filled(session.rowId) then
+        matched = true
+    elseif rowRecipe == nil and sessRecipe == nil
+        and filled(row.potionKey) ~= nil
+        and filled(row.potionKey) == filled(session.potionKey)
+    then
+        matched = true
+    end
+    if not matched then
+        local Watch = StockPilerTabWatch
+        if Watch and Watch.RowMatchesBrewSession
+            and rowRecipe == nil and sessRecipe == nil
+            and Watch.RowMatchesBrewSession(row, session) == true
+        then
+            matched = true
+        end
+    end
+    if matched then
         if phase == "loading" then
             return "loading"
         end

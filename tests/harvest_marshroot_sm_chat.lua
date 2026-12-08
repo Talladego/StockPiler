@@ -123,6 +123,7 @@ StockPiler = {
 }
 
 load_module("Source/Knowledge/SeedMap.lua")
+load_module("Source/Knowledge/SeedMapLadders.lua")
 local SM = StockPiler.SeedMap
 
 eq(SM.GenusKeyFromName("Angry Marsh Root"), "marshroot",
