@@ -29,8 +29,8 @@ local xml = H.read("Source/View/StockPilerTabWatch.xml")
 after_xml = xml:find("StockPilerTabWatch.lua", 1, true) or 0
 local tipsAt = xml:find("StockPilerTabWatchTips.lua", 1, true) or 0
 check(after_xml > 0 and tipsAt > after_xml, "the watch tips script follows the watch tab")
-check(mod:find("Source/View/StockPilerTabWatchTips.lua", 1, true) ~= nil,
-    "the watch tips file is listed in the mod")
+check(mod:find("Source/View/StockPilerTabWatchTips.lua", 1, true) == nil,
+    "the watch tips file is not loaded again from the mod")
 
 StockPiler = {
     Util = {
