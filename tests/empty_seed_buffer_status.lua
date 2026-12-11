@@ -287,7 +287,7 @@ P.PatchWatchRowsLiveCounts({ buy }, { syncSnapshot = false })
 eq(buy.statusKey, "buy_ingredients", "an empty line with no cultivation paints Buy seeds")
 eq(buy.statusText, "watch.note.buy_seeds", "that paint uses the Buy seeds label")
 
--- Cushion-only: 0 seeds but primary plant still in bags → Seed buffer, not Buy seeds.
+-- Cushion-only: 0 seeds but primary plant still in bags -> Seed buffer, not Buy seeds.
 canGrow = true
 climbs = {}
 plantHaveByUid[PLANT] = 157
