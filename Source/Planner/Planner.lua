@@ -3371,7 +3371,7 @@ local function SeedBufferHasEmptyLine(row)
 end
 
 --- True when every empty seed line still has its primary plant in bags.
---- That is a cushion-only shortage (match plant watches → Seed buffer), not a
+--- That is a cushion-only shortage (match plant watches -> Seed buffer), not a
 --- non-recoverable "Buy seeds" stall. Empty plant-only buffer lines are not
 --- cushion-only.
 local function SeedBufferEmptyIsCushionOnly(row)
@@ -3537,7 +3537,7 @@ local function ApplySeedBufferStatus(row)
     -- Red Buy seeds when Upgrade says need_buy / no_family (player must buy a
     -- vendor seed). A partial cushion that shares a family with another empty
     -- line stays Seed buffer. Cushion-only empties (0 seeds, plant still owned)
-    -- without a purchase climb match plant watches → Seed buffer.
+    -- without a purchase climb match plant watches -> Seed buffer.
     if emptyLine and (why == "need_buy" or why == "no_family") then
         ApplyBuySeedsStatus(row, buffer)
         return
@@ -3579,7 +3579,7 @@ local function ApplySeedBufferStatus(row)
         return
     end
     -- Empty line with no climb: Buy seeds only when non-recoverable. Cushion-only
-    -- (plants still owned) stays Seed buffer — do not imply a vendor buy for a
+    -- (plants still owned) stays Seed buffer - do not imply a vendor buy for a
     -- mid/top tier seed that AutoGrow / Upgrade cannot purchase directly.
     if emptyLine and not cushionOnly then
         ApplyBuySeedsStatus(row, buffer)

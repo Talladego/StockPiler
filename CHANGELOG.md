@@ -2,6 +2,10 @@
 
 Newest sections first. The release workflow reads the `## X.Y.Z` section for the version it packs and refuses to publish when that section is missing.
 
+## 1.1.8
+
+- Stocked potion watches now show Seed buffer instead of Buy seeds when you still have the plant to refine into seeds.
+
 ## 1.1.7
 
 - AutoBrew no longer uses Pristine Arboreal Resin in place of Majestic Goldweed.
