@@ -1,4 +1,5 @@
--- Empty potion seed lines paint red Buy seeds, not Seed buffer or climb text.
+-- Empty potion seed lines paint red Buy seeds only when non-recoverable.
+-- Cushion-only empties (0 seeds, primary plant still in bags) stay Seed buffer.
 -- A partial cushion stays Seed buffer when no climb is waiting on a purchase.
 -- Run: lua5.1 tests/empty_seed_buffer_status.lua
 
@@ -54,9 +55,12 @@ end
 
 local SEED = 3010200
 local SEED_PARTIAL = 3010201
+local PLANT = 4010200
+local PLANT_PARTIAL = 4010201
 local POTION = 9001
 local POTION_PARTIAL = 9002
 local creditByUid = {}
+local plantHaveByUid = {}
 local canGrow = true
 local climbs = {}
 
@@ -100,6 +104,10 @@ StockPiler.Inventory = {
         if uid == POTION or uid == POTION_PARTIAL then
             return 40
         end
+        local plantHave = tonumber(plantHaveByUid[uid])
+        if plantHave ~= nil then
+            return plantHave
+        end
         return 0
     end,
     ForEachItem = function() end,
@@ -133,6 +141,16 @@ StockPiler.SeedMap = {
     end,
     GenusKeyFromName = function()
         return "goldweed"
+    end,
+    PrimaryPlantForSeed = function(seedUid)
+        seedUid = tonumber(seedUid) or 0
+        if seedUid == SEED then
+            return PLANT
+        end
+        if seedUid == SEED_PARTIAL then
+            return PLANT_PARTIAL
+        end
+        return 0
     end,
 }
 StockPiler.RecipeSpec = {
@@ -263,10 +281,23 @@ eq(partial.statusKey, "need_seeds", "a partial cushion stays Seed buffer")
 eq(partial.statusText, "plan.status.need_seeds", "partial cushion text is Seed buffer")
 
 canGrow = false
+plantHaveByUid[PLANT] = 0
 local buy = rowFor(0)
 P.PatchWatchRowsLiveCounts({ buy }, { syncSnapshot = false })
 eq(buy.statusKey, "buy_ingredients", "an empty line with no cultivation paints Buy seeds")
 eq(buy.statusText, "watch.note.buy_seeds", "that paint uses the Buy seeds label")
+
+-- Cushion-only: 0 seeds but primary plant still in bags -> Seed buffer, not Buy seeds.
+canGrow = true
+climbs = {}
+plantHaveByUid[PLANT] = 157
+local cushion = rowFor(0)
+P.PatchWatchRowsLiveCounts({ cushion }, { syncSnapshot = false })
+eq(cushion.statusKey, "need_seeds", "a cushion-only empty seed line stays Seed buffer")
+eq(cushion.statusText, "plan.status.need_seeds", "cushion-only text is Seed buffer, not Buy seeds")
+check(cushion.statusKey ~= "buy_ingredients", "cushion-only does not paint Buy seeds")
+eq(cushion.seedBufferShort, true, "cushion-only still marks the buffer short")
+plantHaveByUid[PLANT] = 0
 
 -- Same family, one empty line and one partial cushion, one purchase climb.
 canGrow = true
