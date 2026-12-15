@@ -1222,7 +1222,8 @@ StockPiler.Inventory.CountByUid = prevCount
 StockPiler.UpgradeSeed = prevUpgrade
 
 ----------------------------------------------------------------
--- LibPerf: saved threshold survives; a fresh player stays off.
+-- LibPerf: a saved scopes.stockpiler entry is left alone.
+-- A missing scope (fresh install) still starts off.
 ----------------------------------------------------------------
 
 load_module("Source/Bootstrap.lua")
@@ -1246,14 +1247,37 @@ StockPiler.Perf = {
         StockPiler.Perf.Enabled = on == true
     end,
 }
-LibPerf = { Settings = { StockPiler = { threshold = 50 } } }
+-- LibPerf 1.2.x shape. The flat Settings.StockPiler key is not set.
+LibPerf = {
+    Settings = {
+        scopes = {
+            stockpiler = { enabled = true, thresholdMs = 50 },
+        },
+    },
+}
 StockPiler.Initialize()
 eq(toggles, 0, "a saved LibPerf scope is left alone")
-eq(StockPiler.Perf.Enabled, true, "a saved threshold stays enabled")
+eq(StockPiler.Perf.Enabled, true, "a saved opt-in stays enabled")
+
+toggles = 0
+StockPiler.Perf.Enabled = false
+LibPerf.Settings.scopes.stockpiler.enabled = false
+StockPiler.Initialize()
+eq(toggles, 0, "a saved opt-out is not rewritten")
+eq(StockPiler.Perf.Enabled, false, "a saved opt-out stays off")
+
+toggles = 0
+StockPiler.Perf.Enabled = true
+LibPerf.Settings.scopes = {}
+LibPerf.Settings.StockPiler = { enabled = true, thresholdMs = 50 }
+StockPiler.Initialize()
+eq(toggles, 0, "an older flat LibPerf.Settings.StockPiler entry is left alone")
+eq(StockPiler.Perf.Enabled, true, "a legacy saved opt-in stays enabled")
 
 toggles = 0
 StockPiler.Perf.Enabled = true
 LibPerf.Settings.StockPiler = nil
+LibPerf.Settings.scopes = {}
 StockPiler.Initialize()
 eq(toggles, 1, "a fresh LibPerf scope is forced off")
 eq(StockPiler.Perf.Enabled, false, "a fresh player does not start profiling")
