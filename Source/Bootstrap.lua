@@ -748,20 +748,40 @@ local function ClearBootBusTokens()
     StockPiler._bootBusTokens = nil
 end
 
+-- LibPerf 1.2.x persists a scope at Settings.scopes.<lowercase id>.
+-- Older builds used the flat Settings.<ScopeName> key. There is no public
+-- getter for that table; Scope() restores it onto the live scope object.
+local function SavedLibPerfScope()
+    if type(LibPerf) ~= "table" or type(LibPerf.Settings) ~= "table" then
+        return nil
+    end
+    local settings = LibPerf.Settings
+    local scopes = settings.scopes
+    if type(scopes) == "table" then
+        local saved = scopes.stockpiler
+        if type(saved) ~= "table" then
+            saved = scopes.StockPiler
+        end
+        if type(saved) == "table" then
+            return saved
+        end
+    end
+    if type(settings.StockPiler) == "table" then
+        return settings.StockPiler
+    end
+    return nil
+end
+
 function StockPiler.Initialize()
     ClearBootBusTokens()
     StockPiler.Persistence.EnsureSettings()
-    -- LibPerf owns enable/threshold (saved in LibPerf.Settings, restored on reload).
-    -- Forcing off here persisted perf OFF and wiped /libperf StockPiler on 50.
-    -- A fresh player has no saved scope, so profiling stays off until they opt in.
+    -- LibPerf owns enable/threshold and restores them before this runs.
+    -- Only a player with no saved scope starts off. A saved opt-in or
+    -- opt-out is left as LibPerf restored it (#114).
     local perf = StockPiler.Perf
     if perf then
-        local savedScope = nil
-        if type(LibPerf) == "table" and type(LibPerf.Settings) == "table" then
-            savedScope = LibPerf.Settings.StockPiler
-        end
-        local forceOff = perf.Available ~= true or type(savedScope) ~= "table"
-        if forceOff then
+        local savedScope = SavedLibPerfScope()
+        if type(savedScope) ~= "table" then
             if perf.SetEnabled then
                 perf.SetEnabled(false)
             elseif perf.Disable then
