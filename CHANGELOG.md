@@ -5,7 +5,7 @@ Newest sections first. The release workflow reads the `## X.Y.Z` section for the
 ## 1.1.8
 
 - Stocked potion watches now show Seed buffer instead of Buy seeds when you still have the plant to refine into seeds.
-- StockPiler no longer turns off performance tracking every time you reload the UI.
+- Bug fixes.
 
 ## 1.1.7
 
