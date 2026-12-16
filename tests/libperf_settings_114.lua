@@ -115,12 +115,11 @@ StockPiler.Initialize()
 eq(toggles, 0, "a saved opt-in is not rewritten on reload")
 eq(StockPiler.Perf.Enabled, true, "a saved enabled=true survives reload")
 eq(LibPerf.Settings.scopes.stockpiler.enabled, true, "the saved scope entry stays enabled")
-eq(thresholdSets, 1, "a saved threshold below 250 ms is raised on load")
-eq(StockPiler.Perf.FrameThresholdMs, 250, "the live threshold is 250 ms after load")
-eq(LibPerf.Settings.scopes.stockpiler.thresholdMs, 250, "the saved threshold is stored as 250 ms")
+eq(thresholdSets, 0, "a saved threshold is not touched on load")
+eq(StockPiler.Perf.FrameThresholdMs, 400, "reload does not rewrite the live threshold")
+eq(LibPerf.Settings.scopes.stockpiler.thresholdMs, 50, "a saved threshold is not touched")
 
 -- Saved opt-out stays off. enabled=false is a real save, not a missing entry.
--- A stored threshold below 250 ms is still raised, without turning tracking on.
 stub_boot()
 StockPiler.Perf.Enabled = false
 LibPerf.Settings.scopes.stockpiler.enabled = false
@@ -129,7 +128,7 @@ StockPiler.Initialize()
 eq(toggles, 0, "a saved opt-out is not rewritten on reload")
 eq(StockPiler.Perf.Enabled, false, "a saved enabled=false stays off")
 eq(LibPerf.Settings.scopes.stockpiler.enabled, false, "the saved scope entry stays disabled")
-eq(LibPerf.Settings.scopes.stockpiler.thresholdMs, 250, "an opt-out still stores the 250 ms floor")
+eq(LibPerf.Settings.scopes.stockpiler.thresholdMs, 50, "a saved opt-out threshold is not touched")
 
 -- Older LibPerf stored the scope on the flat key.
 stub_boot()
@@ -138,7 +137,7 @@ LibPerf = { Settings = { StockPiler = { enabled = true, threshold = 50 } } }
 StockPiler.Initialize()
 eq(toggles, 0, "an older flat settings key is left alone")
 eq(StockPiler.Perf.Enabled, true, "a legacy saved opt-in survives reload")
-eq(LibPerf.Settings.StockPiler.threshold, 250, "a legacy threshold below 250 ms is raised on load")
+eq(LibPerf.Settings.StockPiler.threshold, 50, "a legacy threshold is not touched")
 
 -- LibPerf is not installed. The in-addon shim defaults off and must not error.
 stub_boot()
@@ -169,7 +168,7 @@ LibPerf.Settings.scopes.stockpiler.thresholdMs = 400
 StockPiler.Initialize()
 eq(thresholdSets, 0, "a saved threshold above 250 ms is not rewritten")
 eq(LibPerf.Settings.scopes.stockpiler.thresholdMs, 400, "a saved 400 ms threshold stays 400")
-eq(StockPiler.Perf.Enabled, true, "clamping the floor does not change enable")
+eq(StockPiler.Perf.Enabled, true, "reload does not change enable")
 
 -- /stp perf on raises a live threshold below 250 ms and says so.
 local lines = {}
