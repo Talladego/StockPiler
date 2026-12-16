@@ -1760,6 +1760,13 @@ local function SearchGrowProducerUid(spec, opts)
     -- 1) Live bags. Scan the whole tier so the lowest matching uid wins.
     -- Hover / hydrate passes cacheOnly and must not start this walk.
     local cacheOnly = type(opts) == "table" and opts.cacheOnly == true
+    if StockPiler.Perf and StockPiler.Perf.Mark then
+        if cacheOnly then
+            StockPiler.Perf.Mark("SeedMap.TwinSearch")
+        else
+            StockPiler.Perf.Mark("SeedMap.TwinSearchBag")
+        end
+    end
     if not cacheOnly then
         local Inv = StockPiler.Inventory
         if Inv and Inv.ForEachItem then
@@ -1893,15 +1900,33 @@ function SM.FindGrowableTwinUid(spec, opts)
         return tonumber(SM._plantUidCache[cacheKey]) or 0
     end
 
-    local bestUid = SearchGrowProducerUid(spec, opts)
-    -- Bound butcher uid must not win: SearchGrowProducerUid already skips LooksButcher.
-    -- cacheOnly must not store a miss: the bag twin may show up on a later full search.
-    if opts.cacheOnly == true then
-        if bestUid > 0 and twinKey ~= "" then
+    -- Cache-only hydrate never reads live bags. Hits and misses key on
+    -- knowledge gen only so a plant/harvest snap bump does not re-walk
+    -- Account.items for every slot (#117). Full searches keep the snap map.
+    if opts.cacheOnly == true and twinKey ~= "" then
+        local knowGen = 0
+        if StockPiler.Knowledge and StockPiler.Knowledge.GetGen then
+            knowGen = tonumber(StockPiler.Knowledge.GetGen()) or 0
+        end
+        if SM._growTwinCacheOnlyGen ~= knowGen then
+            SM._growTwinCacheOnly = {}
+            SM._growTwinCacheOnlyGen = knowGen
+        end
+        if type(SM._growTwinCacheOnly) == "table" and SM._growTwinCacheOnly[twinKey] ~= nil then
+            return tonumber(SM._growTwinCacheOnly[twinKey]) or 0
+        end
+        local bestUid = SearchGrowProducerUid(spec, opts)
+        SM._growTwinCacheOnly[twinKey] = bestUid
+        -- Positive hits also fill the snap map so a later full path can reuse.
+        if bestUid > 0 then
             SM._growTwinCache[twinKey] = bestUid
         end
         return bestUid
     end
+
+    local bestUid = SearchGrowProducerUid(spec, opts)
+    -- Bound butcher uid must not win: SearchGrowProducerUid already skips LooksButcher.
+    -- Full path stores hits and misses in the snap-keyed map only.
     if twinKey ~= "" then
         SM._growTwinCache[twinKey] = bestUid
     end
