@@ -622,6 +622,20 @@ function Orch._TickBody()
     end
     local refineDue = allowRefine == true
         and Refine.RefineCheckDue and Refine.RefineCheckDue() == true
+    -- Do not stack a cold PickPlant walk with a cold CollectIntents on the
+    -- same Orch tick (#117). One-tick latch: never defer twice in a row.
+    if refineDue and Grow and Grow.PickedThisFrame and Grow.PickedThisFrame() == true
+        and Refine.PeekCachedIntents and Refine.PeekCachedIntents() == nil
+    then
+        local frame = tonumber(StockPiler.FrameCounter) or 0
+        local lastDefer = tonumber(Orch._refineDeferredAfterPick) or 0
+        if frame > 0 and lastDefer ~= frame and lastDefer ~= (frame - 1) then
+            Orch._refineDeferredAfterPick = frame
+            HoldFastTick(Sch)
+            EndTick()
+            return
+        end
+    end
     if refineDue and Refine.TryTick then
         local ok = Refine.TryTick(opId)
         if ok == true then
@@ -656,12 +670,17 @@ function Orch._TickBody()
             end
         else
         -- After a failed non-refine-first refine (or refine-first miss budget),
-        -- re-probe once and plant same tick.
+        -- re-probe once and plant same tick. Skip when this tick already ran
+        -- PickPlantCandidate: a refine miss changes nothing in bags, so a
+        -- second walk would return the same answer (#116).
         if canPlant and Grow and Grow.MarkPlantJobDirty then
-            Grow.MarkPlantJobDirty("refine-miss")
-            if Grow.GetPlantJob then
-                local job = Grow.GetPlantJob()
-                hasSeeds = type(job) == "table" and (tonumber(job.seedUid) or 0) > 0
+            local alreadyPicked = Grow.PickedThisFrame and Grow.PickedThisFrame() == true
+            if alreadyPicked ~= true then
+                Grow.MarkPlantJobDirty("refine-miss")
+                if Grow.GetPlantJob then
+                    local job = Grow.GetPlantJob()
+                    hasSeeds = type(job) == "table" and (tonumber(job.seedUid) or 0) > 0
+                end
             end
         end
         if canPlant and hasSeeds and not holdHarvestBatch then

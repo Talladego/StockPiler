@@ -682,6 +682,43 @@ local function ClearOrphanPending()
     end
 end
 
+-- Harvest loot can still be coalescing. Keep the sticky harvest reason until
+-- storm/quiet ends and no bag flush is pending, so the next CollectIntents
+-- still cold-rebuilds for late plants. Once bags settle, consume the reason
+-- so empty-intent harvestDirty does not force a cold rebuild every Orch tick.
+local function BagsSettledForHarvestConsume()
+    local Sch = StockPiler.Scheduler
+    if not Sch then
+        return true
+    end
+    if Sch.IsSuppressed and Sch.IsSuppressed() == true then
+        return false
+    end
+    if Sch._bagDue == true then
+        return false
+    end
+    if Sch._pendingBagFlushAfterSuppress == true then
+        return false
+    end
+    return true
+end
+
+local function ConsumeRefineDirtyAfterMiss()
+    if Refine._refineDirty ~= true then
+        return
+    end
+    if Refine._refineDirtyReason == "harvest" then
+        if BagsSettledForHarvestConsume() ~= true then
+            return
+        end
+        Refine._refineDirty = false
+        Refine._refineDirtyReason = nil
+        return
+    end
+    Refine._refineDirty = false
+    Refine._refineDirtyReason = nil
+end
+
 ----------------------------------------------------------------
 -- Public: buffer / cache / gates
 ----------------------------------------------------------------
@@ -1808,10 +1845,9 @@ function Refine.TryTick(opId)
         -- No actionable refine: back off so grow-wait ticks do not rebuild intents
         -- every AutoGrow second (LibPerf ~300-450ms CollectIntents spikes).
         Refine._refineWaitTicks = math.max(tonumber(Refine._refineWaitTicks) or 0, 5)
-        if Refine._refineDirty == true and Refine._refineDirtyReason ~= "harvest" then
-            Refine._refineDirty = false
-            Refine._refineDirtyReason = nil
-        end
+        -- Consume sticky harvest once bags settle (#116). Late loot still
+        -- busts via snapGen; the next harvest re-arms MarkRefineDue.
+        ConsumeRefineDirtyAfterMiss()
         return false
     end
     if Refine.ShouldDeferIssue() == true then
@@ -1828,13 +1864,8 @@ function Refine.TryTick(opId)
         end
     end
     -- No issue: throttle only (do not fill-block).
-    if Refine._refineDirty == true then
-        Refine._refineWaitTicks = math.max(tonumber(Refine._refineWaitTicks) or 0, 3)
-        Refine._refineDirty = false
-        if Refine._refineDirtyReason ~= "harvest" then
-            Refine._refineDirtyReason = nil
-        end
-    end
+    Refine._refineWaitTicks = math.max(tonumber(Refine._refineWaitTicks) or 0, 3)
+    ConsumeRefineDirtyAfterMiss()
     return false
 end
 
