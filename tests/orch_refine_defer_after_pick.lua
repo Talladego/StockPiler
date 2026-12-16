@@ -1,4 +1,4 @@
--- Orch one-tick refine defer after a cold plant pick (#117).
+-- Orch refine defer after a cold plant pick counts ticks, not frames (#117).
 -- Run: lua5.1 tests/orch_refine_defer_after_pick.lua
 
 local function script_dir()
@@ -181,24 +181,24 @@ end
 -- Tick 1: cold pick + cold intents => defer, no TryTick.
 ----------------------------------------------------------------
 tryTicks = 0
-Orch._refineDeferredAfterPick = nil
+Orch._refineDeferSkipNext = false
 picked = true
 intentsCached = false
 Orch._TickBody()
 eq(tryTicks, 0, "first cold pick defers refine (no TryTick)")
-eq(Orch._refineDeferredAfterPick, 100, "defer latch stores this frame")
+eq(Orch._refineDeferSkipNext, true, "defer arms the following tick")
 eq(idleSet, false, "deferred refine keeps AutoGrow awake")
 
 ----------------------------------------------------------------
--- Tick 2 (next frame): latch blocks a second defer => TryTick runs.
+-- Next tick, more than one frame later: latch still runs TryTick.
 ----------------------------------------------------------------
-bump()
--- Still "picked this frame" with cold intents would defer again without the latch.
+frame = frame + 3
+StockPiler.FrameCounter = frame
 StockPiler.Grow._plantPickFrame = frame
 tryTicks = 0
 Orch._TickBody()
-eq(tryTicks, 1, "next tick runs TryTick (no consecutive defer)")
-check((tonumber(Orch._refineDeferredAfterPick) or 0) == 100, "defer latch stays on the prior frame")
+eq(tryTicks, 1, "next tick runs TryTick even when frames are more than 1 apart")
+eq(Orch._refineDeferSkipNext, false, "the skip flag clears when refine runs")
 
 ----------------------------------------------------------------
 -- Tick 3: warm intents => never defer even with a cold pick.
@@ -212,17 +212,22 @@ Orch._TickBody()
 eq(tryTicks, 1, "warm intents skip the defer gate")
 
 ----------------------------------------------------------------
--- Later frame after a gap: cold pick can defer once more.
+-- Every tick cold-picks: refine still runs every other tick.
 ----------------------------------------------------------------
-bump()
-bump()
-Orch.ClearFillBlocked()
-StockPiler.Grow._plantPickFrame = frame
+Orch._refineDeferSkipNext = false
 intentsCached = false
-tryTicks = 0
-Orch._TickBody()
-eq(tryTicks, 0, "after a gap, cold pick can defer again")
-eq(Orch._refineDeferredAfterPick, frame, "defer latch updates to the new frame")
+local ran = {}
+for i = 1, 4 do
+    bump()
+    StockPiler.Grow._plantPickFrame = frame
+    tryTicks = 0
+    Orch._TickBody()
+    ran[i] = tryTicks
+end
+eq(ran[1], 0, "cold streak tick 1 defers")
+eq(ran[2], 1, "cold streak tick 2 runs TryTick")
+eq(ran[3], 0, "cold streak tick 3 defers")
+eq(ran[4], 1, "cold streak tick 4 runs TryTick")
 
 io.write(string.format("orch_refine_defer_after_pick: %d checks, %d failures\n", checks, failures))
 if failures > 0 then

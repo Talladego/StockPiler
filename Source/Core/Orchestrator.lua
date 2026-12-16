@@ -22,6 +22,9 @@ Orch._inTick = false
 -- empty plots are not held forever when NeedsRefineFirst disagrees with Issue (#35 N3).
 Orch.REFINE_FIRST_MAX_MISSES = 3
 Orch._refineFirstMisses = 0
+-- After a refine defer, the next Orch tick runs refine even when it also
+-- cold-picks. Ticks are at least 1s apart, so this counts ticks, not frames.
+Orch._refineDeferSkipNext = false
 
 local function SetPhase(phase, reason)
     phase = tostring(phase or "idle")
@@ -250,6 +253,7 @@ end
 
 function Orch.OnAutoGrowDisabled()
     SetPhase("idle", "autogrow-off")
+    Orch._refineDeferSkipNext = false
     Orch.ClearFillBlocked()
     if StockPiler.Scheduler and StockPiler.Scheduler.SetAutoGrowIdle then
         StockPiler.Scheduler.SetAutoGrowIdle(true)
@@ -623,14 +627,15 @@ function Orch._TickBody()
     local refineDue = allowRefine == true
         and Refine.RefineCheckDue and Refine.RefineCheckDue() == true
     -- Do not stack a cold PickPlant walk with a cold CollectIntents on the
-    -- same Orch tick (#117). One-tick latch: never defer twice in a row.
+    -- same Orch tick (#117). Orch ticks are at least 1s apart, so the latch
+    -- counts ticks: the tick after a defer runs refine.
     if refineDue and Grow and Grow.PickedThisFrame and Grow.PickedThisFrame() == true
         and Refine.PeekCachedIntents and Refine.PeekCachedIntents() == nil
     then
-        local frame = tonumber(StockPiler.FrameCounter) or 0
-        local lastDefer = tonumber(Orch._refineDeferredAfterPick) or 0
-        if frame > 0 and lastDefer ~= frame and lastDefer ~= (frame - 1) then
-            Orch._refineDeferredAfterPick = frame
+        if Orch._refineDeferSkipNext == true then
+            Orch._refineDeferSkipNext = false
+        else
+            Orch._refineDeferSkipNext = true
             HoldFastTick(Sch)
             EndTick()
             return
@@ -805,5 +810,6 @@ function Orch.Shutdown()
     Orch._initialized = false
     Orch.Phase = "idle"
     Orch._brewPhase = nil
+    Orch._refineDeferSkipNext = false
     Orch.ClearFillBlocked()
 end

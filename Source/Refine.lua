@@ -1863,8 +1863,11 @@ function Refine.TryTick(opId)
             return true
         end
     end
-    -- No issue: throttle only (do not fill-block).
-    Refine._refineWaitTicks = math.max(tonumber(Refine._refineWaitTicks) or 0, 3)
+    -- No issue: throttle only (do not fill-block). A clean miss does not
+    -- stretch the wait; only a dirty miss backs off before the reason clears.
+    if Refine._refineDirty == true then
+        Refine._refineWaitTicks = math.max(tonumber(Refine._refineWaitTicks) or 0, 3)
+    end
     ConsumeRefineDirtyAfterMiss()
     return false
 end
