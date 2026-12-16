@@ -393,36 +393,6 @@ local function RaiseLivePerfFloor(perf)
     return applied, true
 end
 
-local function StoredThresholdKey(saved)
-    if type(saved) ~= "table" then
-        return nil
-    end
-    if saved.thresholdMs ~= nil then
-        return "thresholdMs"
-    end
-    if saved.threshold ~= nil then
-        return "threshold"
-    end
-    return nil
-end
-
--- A persisted value below the floor is raised once on load. Enable is untouched.
-local function ClampStoredPerfThreshold(perf, saved)
-    local key = StoredThresholdKey(saved)
-    if key == nil then
-        return
-    end
-    local thr = tonumber(saved[key])
-    if thr == nil or thr >= PERF_FLOOR_MS then
-        return
-    end
-    local set = PerfThresholdSetter(perf)
-    if set ~= nil then
-        set(PERF_FLOOR_MS)
-    end
-    saved[key] = PERF_FLOOR_MS
-end
-
 function StockPiler.OnSlash(input)
     local text = ""
     if input ~= nil then
@@ -866,8 +836,6 @@ function StockPiler.Initialize()
             elseif perf.Disable then
                 perf.Disable()
             end
-        else
-            ClampStoredPerfThreshold(perf, savedScope)
         end
     end
     if StockPiler.Locale and StockPiler.Locale.Initialize then
