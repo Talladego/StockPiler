@@ -32,6 +32,7 @@ StockPiler.Locale.Packs[LANG] = {
     ["boot.help.perf"] = L"/stp perf - show the hitch summary. /stp perf on, off, reset, or <ms>",
     ["boot.perf.threshold"] = L"Perf threshold {ms} ms.",
     ["boot.perf.on"] = L"Perf on.",
+    ["boot.perf.on_floor"] = L"Perf on. Threshold raised to {ms} ms.",
     ["boot.perf.off"] = L"Perf off.",
     ["boot.perf.reset"] = L"Perf summary reset.",
     ["boot.help.audit"] = L"/stp audit - check saved data. /stp audit fix repairs it",
