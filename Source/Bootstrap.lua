@@ -352,6 +352,77 @@ local function DumpAll()
     Print(T("boot.dumpall_dumped"))
 end
 
+-- RoR idle frames are often about 140-155 ms. Keep hitch captures at or
+-- above this floor so those frames are not logged as spikes.
+local PERF_FLOOR_MS = 250
+
+local function PerfThresholdSetter(perf)
+    if type(perf) ~= "table" then
+        return nil
+    end
+    local set = perf.SetFrameThreshold or perf.SetThreshold
+    if type(set) ~= "function" then
+        return nil
+    end
+    return set
+end
+
+local function PerfThresholdGetter(perf)
+    if type(perf) ~= "table" then
+        return nil
+    end
+    local get = perf.GetFrameThreshold or perf.GetThreshold
+    if type(get) ~= "function" then
+        return nil
+    end
+    return get
+end
+
+-- Returns the effective milliseconds, and whether the live value was raised.
+local function RaiseLivePerfFloor(perf)
+    local get = PerfThresholdGetter(perf)
+    local set = PerfThresholdSetter(perf)
+    if get == nil or set == nil then
+        return nil, false
+    end
+    local thr = tonumber(get()) or 0
+    if thr >= PERF_FLOOR_MS then
+        return thr, false
+    end
+    local applied = tonumber(set(PERF_FLOOR_MS)) or PERF_FLOOR_MS
+    return applied, true
+end
+
+local function StoredThresholdKey(saved)
+    if type(saved) ~= "table" then
+        return nil
+    end
+    if saved.thresholdMs ~= nil then
+        return "thresholdMs"
+    end
+    if saved.threshold ~= nil then
+        return "threshold"
+    end
+    return nil
+end
+
+-- A persisted value below the floor is raised once on load. Enable is untouched.
+local function ClampStoredPerfThreshold(perf, saved)
+    local key = StoredThresholdKey(saved)
+    if key == nil then
+        return
+    end
+    local thr = tonumber(saved[key])
+    if thr == nil or thr >= PERF_FLOOR_MS then
+        return
+    end
+    local set = PerfThresholdSetter(perf)
+    if set ~= nil then
+        set(PERF_FLOOR_MS)
+    end
+    saved[key] = PERF_FLOOR_MS
+end
+
 function StockPiler.OnSlash(input)
     local text = ""
     if input ~= nil then
@@ -559,12 +630,20 @@ function StockPiler.OnSlash(input)
         end,
         ["perf on"] = function()
             local perf = StockPiler.Perf
+            -- RoR idle floor is often about 140-155 ms; keep captures above that noise.
+            local applied, raised = RaiseLivePerfFloor(perf)
             if perf and perf.SetEnabled then
                 perf.SetEnabled(true)
             elseif perf and perf.Enable then
                 perf.Enable()
             end
-            Print(T("boot.perf.on"))
+            if raised then
+                Print(T("boot.perf.on_floor", {
+                    ms = tostring(applied or PERF_FLOOR_MS),
+                }))
+            else
+                Print(T("boot.perf.on"))
+            end
         end,
         ["perf off"] = function()
             local perf = StockPiler.Perf
@@ -787,6 +866,8 @@ function StockPiler.Initialize()
             elseif perf.Disable then
                 perf.Disable()
             end
+        else
+            ClampStoredPerfThreshold(perf, savedScope)
         end
     end
     if StockPiler.Locale and StockPiler.Locale.Initialize then
