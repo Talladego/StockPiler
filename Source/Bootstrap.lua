@@ -1030,6 +1030,9 @@ function StockPiler.Shutdown()
     if StockPiler.Scheduler and StockPiler.Scheduler.Shutdown then
         StockPiler.Scheduler.Shutdown()
     end
+    if StockPiler.Buy and StockPiler.Buy.ForgetQueuedJobs then
+        StockPiler.Buy.ForgetQueuedJobs()
+    end
     if StockPiler.RecipeSpec and StockPiler.RecipeSpec.SlimAllRecipesForStorage then
         StockPiler.RecipeSpec.SlimAllRecipesForStorage()
     end
