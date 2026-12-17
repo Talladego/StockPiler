@@ -1642,13 +1642,41 @@ local function ChatVisitStop(reason)
                     + (tonumber(OpenLateTotalBrass and OpenLateTotalBrass()) or 0)
             )
             local cap = Buy.GetBudgetGold and Buy.GetBudgetGold() or 0
-            msg = T and T("buy.blocked.budget", {
-                spent = FormatSpentLabel(totalSpent),
-                gold = Buy.FormatGoldAmount(cap),
-            })
-                or (L"<icon02486> AutoBuy paused - Budget reached ("
-                    .. FormatSpentLabel(totalSpent) .. L" / "
-                    .. Buy.FormatGoldAmount(cap) .. L").")
+            local detail = Buy._budgetBlockDetail
+            Buy._budgetBlockDetail = nil
+            local remainBrass = 0
+            local needBrass = 0
+            local itemName = ""
+            if type(detail) == "table" then
+                remainBrass = tonumber(detail.remain) or 0
+                needBrass = tonumber(detail.need) or 0
+                itemName = tostring(detail.name or "")
+            else
+                local brassPer = Buy.BRASS_PER_GOLD or 10000
+                remainBrass = math.max(0, (cap * brassPer) - totalSpent)
+            end
+            -- Under the cap but the next unit does not fit: say so, with the item.
+            if remainBrass > 0 and needBrass > 0 and itemName ~= "" then
+                msg = T and T("buy.blocked.budget_short", {
+                    item = itemName,
+                    need = FormatSpentLabel(needBrass),
+                    remain = FormatSpentLabel(remainBrass),
+                    gold = Buy.FormatGoldAmount(cap),
+                })
+                    or (L"<icon02486> AutoBuy paused - not enough Budget left for "
+                        .. towstring(itemName)
+                        .. L" (need " .. FormatSpentLabel(needBrass)
+                        .. L", " .. FormatSpentLabel(remainBrass)
+                        .. L" of " .. Buy.FormatGoldAmount(cap) .. L" left).")
+            else
+                msg = T and T("buy.blocked.budget", {
+                    spent = FormatSpentLabel(totalSpent),
+                    gold = Buy.FormatGoldAmount(cap),
+                })
+                    or (L"<icon02486> AutoBuy paused - Budget spent ("
+                        .. FormatSpentLabel(totalSpent) .. L" / "
+                        .. Buy.FormatGoldAmount(cap) .. L").")
+            end
         else
             msg = T and T("buy.blocked.craft_bag")
                 or L"<icon02486> AutoBuy paused - craft bag full; bought what fit, rest waits for space."
@@ -1760,6 +1788,7 @@ local function ResetVisit()
     Buy._visitMoneyBrass = PlayerMoneyBrass()
     Buy._visitBought = 0
     Buy._visitStopReason = nil
+    Buy._budgetBlockDetail = nil
     Buy._visitAcquired = {}
     Buy._visitCreditLedger = {}
     Buy._visitBagSeen = {}
@@ -1864,6 +1893,61 @@ end
 
 function Buy.IsAllowanceExhausted()
     return Buy.GetAllowanceRemainingBrass() <= 0
+end
+
+--- Unit price already known for a queued job. Table lookup only: no bag or vendor walk.
+local function KnownQueuedUnitCost(job)
+    if type(job) ~= "table" then
+        return 0
+    end
+    local uid = tonumber(job.uid) or tonumber(job.uniqueID) or tonumber(job.seedUid) or 0
+    local known = 0
+    if uid > 0 and StockPiler.Knowledge and StockPiler.Knowledge.GetVendorCost then
+        known = tonumber(StockPiler.Knowledge.GetVendorCost(uid)) or 0
+    end
+    if known <= 0 then
+        known = tonumber(job.unitCost) or tonumber(job.vendorCost) or 0
+    end
+    return known
+end
+
+--- Budget chip: green when the next known queued unit fits, amber when it does
+--- not, red when nothing is left. Uses the fresh jobs cache and known prices.
+function Buy.GetBudgetChipState()
+    local remain = Buy.GetAllowanceRemainingBrass()
+    if remain <= 0 then
+        return { state = "spent", remain = 0, need = 0, name = "" }
+    end
+    local jobs = nil
+    if type(Buy._jobsCache) == "table" and Buy._jobsCacheKey == JobsCacheKey() then
+        jobs = Buy._jobsCache
+    end
+    if type(jobs) == "table" then
+        for i = 1, #jobs do
+            local job = jobs[i]
+            local deficit = tonumber(job and job.deficit) or 0
+            if type(job) == "table" and deficit >= 1 then
+                local cost = KnownQueuedUnitCost(job)
+                if cost > 0 then
+                    if cost > remain then
+                        return {
+                            state = "short",
+                            remain = remain,
+                            need = cost,
+                            name = NarrowChatName(job.name or job.label),
+                        }
+                    end
+                    return {
+                        state = "ok",
+                        remain = remain,
+                        need = cost,
+                        name = "",
+                    }
+                end
+            end
+        end
+    end
+    return { state = "ok", remain = remain, need = 0, name = "" }
 end
 
 function Buy.InvalidateJobsCache()
@@ -2473,6 +2557,16 @@ function Buy.IssueOne(opId)
                             reserveBlock = true
                         elseif maxByBudget < 1 then
                             budgetBlock = true
+                            local remainBrass = math.max(0, budget - spent - budgetLate)
+                            local blockName = NarrowChatName(item.name or job.name)
+                            if blockName == "" then
+                                blockName = NarrowChatName(job.label)
+                            end
+                            Buy._budgetBlockDetail = {
+                                name = blockName,
+                                need = tonumber(unitCost) or 0,
+                                remain = remainBrass,
+                            }
                         end
                     else
                         local costTotal = unitCost * qty
