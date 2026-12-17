@@ -20,6 +20,9 @@ Buy.POST_BUY_GAP_SEC = 0.35
 
 Buy._jobsCache = nil
 Buy._jobsCacheKey = nil
+-- Last collected queue, kept after InvalidateJobsCache so the Budget chip
+-- does not flip green on a bag snapshot before the plan collects again.
+Buy._lastJobs = nil
 Buy._storeWasOpen = false
 Buy._visitPurchases = 0
 Buy._visitSpentBrass = 0
@@ -1895,6 +1898,35 @@ function Buy.IsAllowanceExhausted()
     return Buy.GetAllowanceRemainingBrass() <= 0
 end
 
+--- Store-match cache only. nil means unknown (do not walk the vendor).
+--- false means this generation already recorded a miss. true means a hit.
+local function CachedStoreSellsJob(job, index)
+    local VA = StockPiler.VendorAdapter
+    if not (VA and VA.IsStoreOpen and VA.IsStoreOpen() == true) then
+        return nil
+    end
+    if Buy._storeMatchCacheToken ~= StoreMatchCacheToken()
+        or type(Buy._storeMatchCache) ~= "table"
+    then
+        return nil
+    end
+    local uid = 0
+    local specKey = ""
+    if type(job) == "table" then
+        uid = tonumber(job.uid) or tonumber(job.uniqueID) or 0
+        specKey = tostring(job.specKey or job.acquireKey or "")
+    end
+    local id = tostring(index or 0) .. ":" .. tostring(uid) .. ":" .. specKey
+    local hit = Buy._storeMatchCache[id]
+    if type(hit) ~= "table" then
+        return nil
+    end
+    if hit.miss == true then
+        return false
+    end
+    return type(hit.item) == "table"
+end
+
 --- Unit price already known for a queued job. Table lookup only: no bag or vendor walk.
 local function KnownQueuedUnitCost(job)
     if type(job) ~= "table" then
@@ -1911,8 +1943,9 @@ local function KnownQueuedUnitCost(job)
     return known
 end
 
---- Budget chip: green when the next known queued unit fits, amber when it does
---- not, red when nothing is left. Uses the fresh jobs cache and known prices.
+--- Budget chip: green when the next queued unit fits or has no known price,
+--- amber when that unit costs more than Left, red when nothing is left.
+--- Fresh jobs cache, else the last collected queue. No bag or vendor walk.
 function Buy.GetBudgetChipState()
     local remain = Buy.GetAllowanceRemainingBrass()
     if remain <= 0 then
@@ -1921,29 +1954,31 @@ function Buy.GetBudgetChipState()
     local jobs = nil
     if type(Buy._jobsCache) == "table" and Buy._jobsCacheKey == JobsCacheKey() then
         jobs = Buy._jobsCache
+    elseif type(Buy._lastJobs) == "table" then
+        jobs = Buy._lastJobs
     end
-    if type(jobs) == "table" then
-        for i = 1, #jobs do
-            local job = jobs[i]
-            local deficit = tonumber(job and job.deficit) or 0
-            if type(job) == "table" and deficit >= 1 then
+    if type(jobs) ~= "table" then
+        return { state = "ok", remain = remain, need = 0, name = "" }
+    end
+    for i = 1, #jobs do
+        local job = jobs[i]
+        local deficit = tonumber(job and job.deficit) or 0
+        if type(job) == "table" and deficit >= 1 then
+            local sells = CachedStoreSellsJob(job, i)
+            if sells ~= false then
                 local cost = KnownQueuedUnitCost(job)
-                if cost > 0 then
-                    if cost > remain then
-                        return {
-                            state = "short",
-                            remain = remain,
-                            need = cost,
-                            name = NarrowChatName(job.name or job.label),
-                        }
-                    end
+                if cost <= 0 then
+                    return { state = "ok", remain = remain, need = 0, name = "" }
+                end
+                if cost > remain then
                     return {
-                        state = "ok",
+                        state = "short",
                         remain = remain,
                         need = cost,
-                        name = "",
+                        name = NarrowChatName(job.name or job.label),
                     }
                 end
+                return { state = "ok", remain = remain, need = cost, name = "" }
             end
         end
     end
@@ -1953,6 +1988,13 @@ end
 function Buy.InvalidateJobsCache()
     Buy._jobsCache = nil
     Buy._jobsCacheKey = nil
+end
+
+--- Drop the display queue when the character changes or the UI shuts down.
+--- A bag snapshot only invalidates the fresh cache; it keeps _lastJobs.
+function Buy.ForgetQueuedJobs()
+    Buy.InvalidateJobsCache()
+    Buy._lastJobs = nil
 end
 
 --- Clear craft-bag stop when a craft-bound job again has room (partial stack or free slot).
@@ -2159,6 +2201,7 @@ function Buy.CollectBuyJobs()
 
     Buy._jobsCache = jobs
     Buy._jobsCacheKey = cacheKey
+    Buy._lastJobs = jobs
     if Buy._suppressQueueSchedule ~= true then
         ScheduleQueueAnnounce(jobs)
     end

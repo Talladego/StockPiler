@@ -225,7 +225,12 @@ function StockPilerTabWatch.OnMouseOverBudget()
         allowance = allowanceLabel,
         remain = remainLabel,
     })
-    local chip = Buy and Buy.GetBudgetChipState and Buy.GetBudgetChipState() or nil
+    local Watch = StockPiler.Watch
+    local autoBuyOn = Watch and Watch.IsAutoBuyEnabled and Watch.IsAutoBuyEnabled() == true
+    local chip = nil
+    if autoBuyOn == true and Buy and Buy.GetBudgetChipState then
+        chip = Buy.GetBudgetChipState()
+    end
     if type(chip) == "table" and chip.state == "short" and tostring(chip.name or "") ~= "" then
         local need = chip.need
         local left = chip.remain

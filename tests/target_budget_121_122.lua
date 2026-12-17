@@ -203,7 +203,7 @@ local chip = Buy.GetBudgetChipState()
 eq(chip.state, "ok", "the next known unit that fits stays green")
 eq(chip.need, 1000, "green reports the next unit cost")
 
--- Next known unit costs more than Left: amber, names that item.
+-- The first queued job has no known price: stay green. Do not skip ahead.
 row.autoBuySpentBrass = 490000
 StockPiler.Knowledge.costs[12] = 0
 armJobs({
@@ -211,7 +211,15 @@ armJobs({
     { uid = 11, name = "Armor Scales", deficit = 1 },
 })
 chip = Buy.GetBudgetChipState()
-eq(chip.state, "short", "a queued unit that costs more than Left is amber")
+eq(chip.state, "ok", "an unpriced first job stays green")
+eq(chip.need, 0, "an unpriced first job does not report a later cost")
+
+-- The first queued job itself costs more than Left.
+armJobs({
+    { uid = 11, name = "Armor Scales", deficit = 1 },
+})
+chip = Buy.GetBudgetChipState()
+eq(chip.state, "short", "the next queued unit that costs more than Left is amber")
 eq(chip.name, "Armor Scales", "amber names the blocking item")
 eq(chip.need, 400000, "amber reports that unit cost")
 eq(chip.remain, 10000, "amber reports the brass still left")
@@ -244,6 +252,44 @@ text, key, chip = StockPilerTabWatch.BudgetStatusDisplay("need_vendor", "Open a 
 eq(text, "watch.status.budget_short", "a vendor-wait row overlays Budget short")
 eq(key, "budget_short", "the short overlay uses the amber status key")
 eq(chip.name, "Armor Scales", "the overlay keeps the blocking item")
+
+-- A bag snapshot clears the fresh cache. The last queue still paints short.
+Buy._storeWasOpen = false
+Buy._pendingBuy = nil
+Buy._visitStopReason = nil
+Buy.OnInventorySnapshot()
+eq(Buy._jobsCache, nil, "a bag snapshot drops the fresh jobs cache")
+eq(type(Buy._lastJobs), "table", "a bag snapshot keeps the last collected queue")
+chip = Buy.GetBudgetChipState()
+eq(chip.state, "short", "a bag snapshot keeps Budget short")
+text, key = StockPilerTabWatch.BudgetStatusDisplay("buy_ingredients", "Buy materials")
+eq(text, "watch.status.budget_short", "a bag snapshot keeps the Budget short label")
+eq(key, "budget_short", "a bag snapshot keeps the Budget short overlay")
+
+-- Open store, cached miss on the first job: judge the next job the cache says is sold.
+Buy._storeMatchCacheToken = "0:0"
+Buy._storeMatchCache = {
+    ["1:12:"] = { miss = true },
+    ["2:11:"] = { item = { uniqueID = 11, name = "Armor Scales" }, cost = 400000 },
+}
+armJobs({
+    { uid = 12, name = "Unknown", deficit = 1 },
+    { uid = 11, name = "Armor Scales", deficit = 1 },
+})
+local finds = 0
+local prevFind = Buy.FindStoreMatch
+Buy.FindStoreMatch = function()
+    finds = finds + 1
+    return nil, 0
+end
+chip = Buy.GetBudgetChipState()
+eq(chip.state, "short", "a cached store miss skips to the item the store sells")
+eq(chip.name, "Armor Scales", "the sold item is the blocking one")
+eq(finds, 0, "store filtering does not walk the vendor")
+Buy.FindStoreMatch = prevFind
+Buy._storeMatchCache = nil
+armJobs({ { uid = 11, name = "Armor Scales", deficit = 1 } })
+
 text, key = StockPilerTabWatch.BudgetStatusDisplay("ready_to_craft", "Ready to brew")
 eq(text, "Ready to brew", "a brew-ready row is not a budget overlay")
 eq(key, "ready_to_craft", "a brew-ready status key stays put")
@@ -264,6 +310,21 @@ eq(rows[3].text, "block:Armor Scales:40g:1g", "the status tip names the blocking
 StockPilerTabWatch.OnMouseOverBudget()
 check(string.find(tipped, "block:Armor Scales:40g:1g", 1, true) ~= nil,
     "the Budget chip tip names the blocking item when amber")
+eq(StockPilerTabWatch.BudgetChipPaintState(), "short", "AutoBuy on paints the chip short")
+
+row.autoBuyEnabled = false
+eq(StockPilerTabWatch.BudgetChipPaintState(), "ok",
+    "AutoBuy off stays green while brass remains")
+tipped = nil
+StockPilerTabWatch.OnMouseOverBudget()
+check(tipped ~= nil and string.find(tipped, "block:", 1, true) == nil,
+    "AutoBuy off leaves the blocking item out of the tip")
+row.autoBuySpentBrass = 500000
+eq(StockPilerTabWatch.BudgetChipPaintState(), "spent",
+    "AutoBuy off is red only when the Budget is spent")
+row.autoBuySpentBrass = 490000
+row.autoBuyEnabled = true
+eq(StockPilerTabWatch.BudgetChipPaintState(), "short", "turning AutoBuy on shows Budget short again")
 
 -- Chat: next unit does not fit.
 chat = {}

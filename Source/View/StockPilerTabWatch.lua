@@ -211,7 +211,32 @@ local BUY_WAIT_STATUS = {
     need_mats = true,
 }
 
-local function BudgetStatusPaint(statusKey, statusText)
+function StockPilerTabWatch.BudgetChipPaintState()
+    local Buy = StockPiler.Buy
+    local row = CharRow(false)
+    local budget = type(row) == "table" and tonumber(row.autoBuyBudgetGold) or 50
+    local spent = 0
+    if Buy and Buy.GetSpentBrass then
+        spent = tonumber(Buy.GetSpentBrass()) or 0
+    elseif type(row) == "table" then
+        spent = tonumber(row.autoBuySpentBrass) or 0
+    end
+    local budgetBrass = budget * ((Buy and Buy.BRASS_PER_GOLD) or 10000)
+    local Watch = StockPiler.Watch
+    local autoBuyOn = Watch and Watch.IsAutoBuyEnabled and Watch.IsAutoBuyEnabled() == true
+    if autoBuyOn == true and Buy and Buy.GetBudgetChipState then
+        local chip = Buy.GetBudgetChipState()
+        if type(chip) == "table" and chip.state ~= nil then
+            return tostring(chip.state), chip
+        end
+    end
+    if spent >= budgetBrass then
+        return "spent", nil
+    end
+    return "ok", nil
+end
+
+local function BudgetStatusPaint(statusKey, statusText, chip)
     statusKey = tostring(statusKey or "")
     local Watch = StockPiler.Watch
     if not Watch or not Watch.IsAutoBuyEnabled or Watch.IsAutoBuyEnabled() ~= true then
@@ -220,8 +245,10 @@ local function BudgetStatusPaint(statusKey, statusText)
     if BUY_WAIT_STATUS[statusKey] ~= true then
         return statusText, statusKey, nil
     end
-    local Buy = StockPiler.Buy
-    local chip = Buy and Buy.GetBudgetChipState and Buy.GetBudgetChipState() or nil
+    if type(chip) ~= "table" then
+        local Buy = StockPiler.Buy
+        chip = Buy and Buy.GetBudgetChipState and Buy.GetBudgetChipState() or nil
+    end
     if type(chip) ~= "table" then
         return statusText, statusKey, nil
     end
@@ -1246,13 +1273,7 @@ local function UpdateAutoBuyChips()
     end
     local budgetBrass = budget * ((Buy and Buy.BRASS_PER_GOLD) or 10000)
     exhausted = spent >= budgetBrass
-    local chipState = exhausted and "spent" or "ok"
-    if Buy and Buy.GetBudgetChipState then
-        local chip = Buy.GetBudgetChipState()
-        if type(chip) == "table" and chip.state ~= nil then
-            chipState = tostring(chip.state)
-        end
-    end
+    local chipState = StockPilerTabWatch.BudgetChipPaintState()
     local c, bg = StockPilerTabWatch.BudgetChipColors(chipState)
     if DoesWindowExist("SPTabWatchBudgetChipValue") then
         LabelSetTextColor("SPTabWatchBudgetChipValue", c[1], c[2], c[3])
@@ -2339,11 +2360,13 @@ function StockPilerTabWatch.UpdateRows(opts)
     StockPilerTabWatch._rowPaintKey = StockPilerTabWatch._rowPaintKey or {}
     local canGrow = CanAutoGrowUi()
     local budgetPaintSig = "ok"
+    local budgetPaintChip = nil
     local BuyPaint = StockPiler.Buy
     if BuyPaint and BuyPaint.GetBudgetChipState then
-        local chip = BuyPaint.GetBudgetChipState()
-        if type(chip) == "table" then
-            budgetPaintSig = tostring(chip.state or "ok") .. ":" .. tostring(chip.name or "")
+        budgetPaintChip = BuyPaint.GetBudgetChipState()
+        if type(budgetPaintChip) == "table" then
+            budgetPaintSig = tostring(budgetPaintChip.state or "ok")
+                .. ":" .. tostring(budgetPaintChip.name or "")
         end
     end
     for rowIndex = 1, numVisible do
@@ -2401,7 +2424,8 @@ function StockPilerTabWatch.UpdateRows(opts)
                     LabelSetTextColor(rowName .. "Prio", 255, 255, 255)
                     LabelSetText(rowName .. "Name", data.name or L"")
                     LabelSetTextColor(rowName .. "Name", nameR, nameG, nameB)
-                    local statusText, statusKey = BudgetStatusPaint(data.statusKey, data.statusText)
+                    local statusText, statusKey = BudgetStatusPaint(
+                        data.statusKey, data.statusText, budgetPaintChip)
                     LabelSetText(rowName .. "Status", statusText or L"")
                     LabelSetText(rowName .. "Stock", data.stockText or towstring(tostring(data.potionHave or 0)))
                     if IsEphemeralWatchRow(data) or IsPlantWatchRow(data) then
