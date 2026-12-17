@@ -5,6 +5,8 @@ Newest sections first. The release workflow reads the `## X.Y.Z` section for the
 ## 1.1.8
 
 - Stocked potion watches now show Seed buffer instead of Buy seeds when you still have the plant to refine into seeds.
+- Watch targets can be set up to 999.
+- AutoBuy tells you when the next buy costs more than the Budget you have left.
 - Bug fixes.
 
 ## 1.1.7

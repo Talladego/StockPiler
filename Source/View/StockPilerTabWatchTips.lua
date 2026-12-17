@@ -220,11 +220,26 @@ function StockPilerTabWatch.OnMouseOverBudget()
         or tostring(remain)
     local allowanceLabel = (Buy and Buy.FormatGoldAmount and Buy.FormatGoldAmount(allowance))
         or (tostring(allowance) .. "g")
-    Tip(T("tip.watch.budget_chip", {
+    local text = T("tip.watch.budget_chip", {
         spent = spentLabel,
         allowance = allowanceLabel,
         remain = remainLabel,
-    }))
+    })
+    local chip = Buy and Buy.GetBudgetChipState and Buy.GetBudgetChipState() or nil
+    if type(chip) == "table" and chip.state == "short" and tostring(chip.name or "") ~= "" then
+        local need = chip.need
+        local left = chip.remain
+        if Buy.FormatMoneyBrass then
+            need = Buy.FormatMoneyBrass(chip.need)
+            left = Buy.FormatMoneyBrass(chip.remain)
+        end
+        text = text .. L"\n" .. T("tip.watch.budget_block", {
+            item = chip.name,
+            need = need,
+            remain = left,
+        })
+    end
+    Tip(text)
 end
 
 function StockPilerTabWatch.OnMouseOverBudgetReset()

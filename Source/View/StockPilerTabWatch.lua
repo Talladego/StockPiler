@@ -28,7 +28,7 @@ local COLOR_BLOCK = { 220, 70, 70 }
 local COLOR_GRAY = { 140, 140, 140 }
 
 local ICON_SCALE = 0.34
-local TARGET_MAX = 200
+local TARGET_MAX = 999
 local syncingUi = false
 
 --- Paint can error. Always clear the flag so the next click is not ignored.
@@ -196,6 +196,59 @@ local function Clamp(n, lo, hi)
     return math.floor(n)
 end
 
+function StockPilerTabWatch.ClampTarget(n)
+    return Clamp(n, 0, TARGET_MAX)
+end
+
+-- Buy-waiting statuses. AutoBuy on + a budget block overlays these cells.
+local BUY_WAIT_STATUS = {
+    buy_ingredients = true,
+    need_vendor = true,
+    no_vendor_seed = true,
+    no_vendor_container = true,
+    need_container_vendor = true,
+    no_vial = true,
+    need_mats = true,
+}
+
+local function BudgetStatusPaint(statusKey, statusText)
+    statusKey = tostring(statusKey or "")
+    local Watch = StockPiler.Watch
+    if not Watch or not Watch.IsAutoBuyEnabled or Watch.IsAutoBuyEnabled() ~= true then
+        return statusText, statusKey, nil
+    end
+    if BUY_WAIT_STATUS[statusKey] ~= true then
+        return statusText, statusKey, nil
+    end
+    local Buy = StockPiler.Buy
+    local chip = Buy and Buy.GetBudgetChipState and Buy.GetBudgetChipState() or nil
+    if type(chip) ~= "table" then
+        return statusText, statusKey, nil
+    end
+    if chip.state == "spent" then
+        return T("watch.status.budget_spent"), "budget_spent", chip
+    end
+    if chip.state == "short" then
+        return T("watch.status.budget_short"), "budget_short", chip
+    end
+    return statusText, statusKey, nil
+end
+
+function StockPilerTabWatch.BudgetStatusDisplay(statusKey, statusText)
+    local text, key, chip = BudgetStatusPaint(statusKey, statusText)
+    return text, key, chip
+end
+
+function StockPilerTabWatch.BudgetChipColors(state)
+    if state == "spent" then
+        return COLOR_BLOCK, { 90, 30, 30 }
+    end
+    if state == "short" then
+        return COLOR_WARN, { 90, 70, 20 }
+    end
+    return COLOR_OK, { 30, 70, 30 }
+end
+
 local function SetIconTexture(iconWin, iconNum)
     StockPiler.ViewList.SetIconTexture(iconWin, iconNum, ICON_SCALE)
 end
@@ -213,6 +266,8 @@ local STATUS_TIP_COLORS = {
     need_apothecary = COLOR_BLOCK,
     need_skill = COLOR_BLOCK,
     buy_ingredients = COLOR_BLOCK,
+    budget_short = COLOR_WARN,
+    budget_spent = COLOR_BLOCK,
     need_seeds = COLOR_WARN,
     upgrading_seed = COLOR_WARN,
     seed_buffer = COLOR_WARN,
@@ -1191,16 +1246,19 @@ local function UpdateAutoBuyChips()
     end
     local budgetBrass = budget * ((Buy and Buy.BRASS_PER_GOLD) or 10000)
     exhausted = spent >= budgetBrass
-    local c = exhausted and COLOR_BLOCK or COLOR_OK
+    local chipState = exhausted and "spent" or "ok"
+    if Buy and Buy.GetBudgetChipState then
+        local chip = Buy.GetBudgetChipState()
+        if type(chip) == "table" and chip.state ~= nil then
+            chipState = tostring(chip.state)
+        end
+    end
+    local c, bg = StockPilerTabWatch.BudgetChipColors(chipState)
     if DoesWindowExist("SPTabWatchBudgetChipValue") then
         LabelSetTextColor("SPTabWatchBudgetChipValue", c[1], c[2], c[3])
     end
-    if DoesWindowExist("SPTabWatchBudgetChipBg") and WindowSetTintColor then
-        if exhausted then
-            WindowSetTintColor("SPTabWatchBudgetChipBg", 90, 30, 30)
-        else
-            WindowSetTintColor("SPTabWatchBudgetChipBg", 30, 70, 30)
-        end
+    if DoesWindowExist("SPTabWatchBudgetChipBg") and WindowSetTintColor and type(bg) == "table" then
+        WindowSetTintColor("SPTabWatchBudgetChipBg", bg[1], bg[2], bg[3])
     end
     if DoesWindowExist("SPTabWatchBudgetReset") then
         local canReset = spent > 0
@@ -1258,7 +1316,7 @@ local function AdjustTarget(data, delta)
     if IsPlantWatchRow(data) then
         local plantKey = data.plantKey or data.id or data.potionKey
         local oldTarget = tonumber(data.target) or 0
-        local newTarget = Clamp(oldTarget + delta, 0, TARGET_MAX)
+        local newTarget = StockPilerTabWatch.ClampTarget(oldTarget + delta)
         if newTarget == oldTarget then
             return
         end
@@ -1277,7 +1335,7 @@ local function AdjustTarget(data, delta)
     end
     local potionKey = data.potionRecipeKey or data.id or data.potionKey
     local oldTarget = tonumber(data.target) or 0
-    local newTarget = Clamp(oldTarget + delta, 0, TARGET_MAX)
+    local newTarget = StockPilerTabWatch.ClampTarget(oldTarget + delta)
     if newTarget == oldTarget then
         return
     end
@@ -1474,10 +1532,20 @@ function StockPilerTabWatch.RefreshSkillGates()
     local hudScale = CB and CB.GetScale and CB.GetScale() or 1
     local Macro = StockPiler.Macro
     local craftMacroOn = Macro and Macro.IsCraftMacroEnabled and Macro.IsCraftMacroEnabled() == true
+    local budgetChipSig = "ok"
+    local BuyChip = StockPiler.Buy
+    if BuyChip and BuyChip.GetBudgetChipState then
+        local chip = BuyChip.GetBudgetChipState()
+        if type(chip) == "table" then
+            budgetChipSig = tostring(chip.state or "ok") .. ":" .. tostring(chip.name or "")
+                .. ":" .. tostring(chip.need or 0)
+        end
+    end
     local gatesKey = table.concat({
         tostring(canGrow), tostring(canBuy), tostring(canBrew), tostring(autoGrow), tostring(additives),
         tostring(autoBuy), tostring(autoBrew), tostring(optimistic), tostring(seedBufOn), tostring(seedBuf),
         tostring(reserve), tostring(budget), tostring(spent),
+        budgetChipSig,
         tostring(cultVis), tostring(apoVis), tostring(skillUpCult), tostring(skillUpApo),
         tostring(upgradeOn),
         tostring(hudVis), tostring(craftMacroOn), tostring(hudTimer), tostring(hudScale),
@@ -2270,6 +2338,14 @@ function StockPilerTabWatch.UpdateRows(opts)
     end
     StockPilerTabWatch._rowPaintKey = StockPilerTabWatch._rowPaintKey or {}
     local canGrow = CanAutoGrowUi()
+    local budgetPaintSig = "ok"
+    local BuyPaint = StockPiler.Buy
+    if BuyPaint and BuyPaint.GetBudgetChipState then
+        local chip = BuyPaint.GetBudgetChipState()
+        if type(chip) == "table" then
+            budgetPaintSig = tostring(chip.state or "ok") .. ":" .. tostring(chip.name or "")
+        end
+    end
     for rowIndex = 1, numVisible do
         local rowName = "SPTabWatchListRow" .. rowIndex
         if DoesWindowExist(rowName) then
@@ -2287,6 +2363,7 @@ function StockPilerTabWatch.UpdateRows(opts)
                     tostring(data.name or ""),
                     tostring(nameR), tostring(nameG), tostring(nameB),
                     tostring(data.statusText or ""),
+                    budgetPaintSig,
                     tostring(data.stockText or data.potionHave or 0),
                     tostring(data.craftableText or ""),
                     tostring(data.craftable or 0),
@@ -2324,7 +2401,8 @@ function StockPilerTabWatch.UpdateRows(opts)
                     LabelSetTextColor(rowName .. "Prio", 255, 255, 255)
                     LabelSetText(rowName .. "Name", data.name or L"")
                     LabelSetTextColor(rowName .. "Name", nameR, nameG, nameB)
-                    LabelSetText(rowName .. "Status", data.statusText or L"")
+                    local statusText, statusKey = BudgetStatusPaint(data.statusKey, data.statusText)
+                    LabelSetText(rowName .. "Status", statusText or L"")
                     LabelSetText(rowName .. "Stock", data.stockText or towstring(tostring(data.potionHave or 0)))
                     if IsEphemeralWatchRow(data) or IsPlantWatchRow(data) then
                         LabelSetText(rowName .. "Craftable", L"")
@@ -2333,7 +2411,7 @@ function StockPilerTabWatch.UpdateRows(opts)
                     end
                     LabelSetText(rowName .. "Target", data.targetText or towstring(tostring(data.target or 0)))
                     TintStepper(rowName .. "TargetChipBg")
-                    ApplyStatusColor(rowName .. "Status", data.statusKey)
+                    ApplyStatusColor(rowName .. "Status", statusKey)
                     local autoGrowWin = rowName .. "AutoGrow"
                     if DoesWindowExist(autoGrowWin) then
                         local hideAg = type(data) == "table" and data.hideAutoGrow == true
@@ -3105,13 +3183,38 @@ local function TrimStatusTooltipRows(rows, limit)
 end
 
 local function BuildStatusTooltipRows(data)
+    local statusText, statusKey, chip = BudgetStatusPaint(data.statusKey, data.statusText)
     local rows = {
         {
-            text = data.statusText or T("watch.col.status"),
+            text = statusText or T("watch.col.status"),
             kind = "title",
-            color = StatusTitleColor(data.statusKey),
+            color = StatusTitleColor(statusKey),
         },
     }
+    if type(chip) == "table" then
+        local reason = data.statusText
+        if reason and reason ~= L"" and reason ~= statusText then
+            rows[#rows + 1] = { text = reason, kind = "body" }
+        end
+        if chip.state == "short" and tostring(chip.name or "") ~= "" then
+            local Buy = StockPiler.Buy
+            local need = chip.need
+            local remain = chip.remain
+            if Buy and Buy.FormatMoneyBrass then
+                need = Buy.FormatMoneyBrass(chip.need)
+                remain = Buy.FormatMoneyBrass(chip.remain)
+            end
+            rows[#rows + 1] = {
+                text = T("tip.watch.budget_block", {
+                    item = chip.name,
+                    need = need,
+                    remain = remain,
+                }),
+                kind = "warning",
+                color = RgbDef(COLOR_WARN),
+            }
+        end
+    end
 
     local function appendMeta(text)
         if text and text ~= L"" then
