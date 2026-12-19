@@ -91,7 +91,10 @@ local function ApplyPotionStats(row, itemData)
         if type(stats) == "table" then
             row.rankNum = tonumber(stats.rank) or tonumber(stats.level) or 0
             row.levelNum = tonumber(stats.level) or row.rankNum
-            if type(stats.levelText) == "wstring" and stats.levelText ~= L"" then
+            local levelKind = type(stats.levelText)
+            if (levelKind == "wstring" or levelKind == "string")
+                and stats.levelText ~= "" and stats.levelText ~= L""
+            then
                 row.levelText = stats.levelText
             elseif row.levelNum > 0 then
                 row.levelText = towstring(tostring(row.levelNum))

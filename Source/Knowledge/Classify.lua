@@ -110,7 +110,8 @@ function Classify.EffectShortLabel(effectKey)
     local localeKey = "effect.short." .. effectKey
     if StockPiler.Locale and StockPiler.Locale.ResolveTemplate then
         local template = StockPiler.Locale.ResolveTemplate(localeKey)
-        if type(template) == "wstring" then
+        -- Luau templates are plain strings; the client pack is still wstring.
+        if type(template) == "wstring" or type(template) == "string" then
             labeled = template
         end
     elseif StockPiler.T then
@@ -143,7 +144,7 @@ function Classify.EffectFullLabel(effectKey)
     local localeKey = "effect.full." .. effectKey
     if StockPiler.Locale and StockPiler.Locale.ResolveTemplate then
         local template = StockPiler.Locale.ResolveTemplate(localeKey)
-        if type(template) == "wstring" then
+        if type(template) == "wstring" or type(template) == "string" then
             labeled = template
         end
     elseif StockPiler.T then
