@@ -994,6 +994,20 @@ function Grow.MarkPlantJobProbed(job)
     Grow._plantQueueDirty = false
 end
 
+--- Cached plant job only: no PickPlantCandidate, no _plantPickFrame update.
+--- Orch uses this on the refine-run latch tick so cold CollectIntents does not
+--- share a frame with a cold plant walk (#117 follow-up).
+function Grow.PeekCachedPlantJob()
+    if Grow._plantQueueDirty == true or Grow._plantJobProbed ~= true then
+        return nil
+    end
+    local cached = Grow._cachedPlantJob
+    if type(cached) == "table" and (tonumber(cached.seedUid) or 0) > 0 then
+        return cached
+    end
+    return nil
+end
+
 ----------------------------------------------------------------
 -- Plant pick - watch deficit -> craftable-lift bottlenecks -> spare plots
 ----------------------------------------------------------------

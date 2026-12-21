@@ -30,18 +30,29 @@ function StockPilerTabWatch.OnMouseOverAdditives()
     Tip(T("tip.watch.additives"))
 end
 
+-- WAR-64 Luau makes towstring an alias of tostring, so names arrive as "string".
+local function IsNamedText(value)
+    local kind = type(value)
+    if kind ~= "wstring" and kind ~= "string" then
+        return false
+    end
+    return value ~= "" and value ~= L""
+end
+
 local function BuyJobName(job)
     local name = type(job) == "table" and (job.name or job.label) or nil
-    if type(name) == "wstring" and name ~= L"" then
+    if IsNamedText(name) then
         return name
     end
     local uid = type(job) == "table" and (tonumber(job.uid) or tonumber(job.uniqueID) or 0) or 0
     local function FromRow(row)
         if type(row) == "table" and row.name ~= nil then
-            if type(row.name) == "wstring" then
+            if IsNamedText(row.name) then
                 return row.name
             end
-            return towstring(tostring(row.name))
+            if type(row.name) ~= "string" and type(row.name) ~= "wstring" then
+                return towstring(tostring(row.name))
+            end
         end
         return nil
     end
@@ -58,7 +69,7 @@ local function BuyJobName(job)
                 named = FromRow(data)
             end
         end
-        if type(named) == "wstring" and named ~= L"" then
+        if IsNamedText(named) then
             return named
         end
         return towstring(tostring(uid))
@@ -220,11 +231,31 @@ function StockPilerTabWatch.OnMouseOverBudget()
         or tostring(remain)
     local allowanceLabel = (Buy and Buy.FormatGoldAmount and Buy.FormatGoldAmount(allowance))
         or (tostring(allowance) .. "g")
-    Tip(T("tip.watch.budget_chip", {
+    local text = T("tip.watch.budget_chip", {
         spent = spentLabel,
         allowance = allowanceLabel,
         remain = remainLabel,
-    }))
+    })
+    local Watch = StockPiler.Watch
+    local autoBuyOn = Watch and Watch.IsAutoBuyEnabled and Watch.IsAutoBuyEnabled() == true
+    local chip = nil
+    if autoBuyOn == true and Buy and Buy.GetBudgetChipState then
+        chip = Buy.GetBudgetChipState()
+    end
+    if type(chip) == "table" and chip.state == "short" and tostring(chip.name or "") ~= "" then
+        local need = chip.need
+        local left = chip.remain
+        if Buy.FormatMoneyBrass then
+            need = Buy.FormatMoneyBrass(chip.need)
+            left = Buy.FormatMoneyBrass(chip.remain)
+        end
+        text = text .. L"\n" .. T("tip.watch.budget_block", {
+            item = chip.name,
+            need = need,
+            remain = left,
+        })
+    end
+    Tip(text)
 end
 
 function StockPilerTabWatch.OnMouseOverBudgetReset()
