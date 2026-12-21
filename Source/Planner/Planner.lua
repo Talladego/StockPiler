@@ -3328,8 +3328,8 @@ end
 local StampRowSeedBufferUids
 
 --- True when a stamped buffer seed/plant line has no credit at all (0/5), not
---- merely under the cushion (3/5). Empty lines need Buy seeds / Restocking, not
---- the "Seed buffer" cushion message.
+--- merely under the cushion (3/5). Empty lines may paint Buy seeds or Seed
+--- buffer depending on recoverability (see SeedBufferEmptyIsCushionOnly).
 local function SeedBufferHasEmptyLine(row)
     if type(row) ~= "table" then
         return false
@@ -3368,6 +3368,63 @@ local function SeedBufferHasEmptyLine(row)
         end
     end
     return false
+end
+
+--- True when every empty seed line still has its primary plant in bags.
+--- That is a cushion-only shortage (match plant watches → Seed buffer), not a
+--- non-recoverable "Buy seeds" stall. Empty plant-only buffer lines are not
+--- cushion-only.
+local function SeedBufferEmptyIsCushionOnly(row)
+    if type(row) ~= "table" then
+        return false
+    end
+    StampRowSeedBufferUids(row)
+    local Refine = StockPiler.Refine
+    local Inv = StockPiler.Inventory
+    local SM = StockPiler.SeedMap
+    local anyEmpty = false
+    local uids = row.seedBufferSeedUids
+    if type(uids) == "table" then
+        for i = 1, #uids do
+            local uid = tonumber(uids[i]) or 0
+            if uid > 0 then
+                local credit = 0
+                if Refine and Refine.GetSeedBudget then
+                    local budget = Refine.GetSeedBudget(uid)
+                    credit = tonumber(budget and budget.credit) or 0
+                elseif Inv and Inv.CountByUid then
+                    credit = tonumber(Inv.CountByUid(uid)) or 0
+                end
+                if credit <= 0 then
+                    anyEmpty = true
+                    local plantUid = 0
+                    if SM and SM.PrimaryPlantForSeed then
+                        plantUid = tonumber(SM.PrimaryPlantForSeed(uid)) or 0
+                    end
+                    local plantHave = 0
+                    if plantUid > 0 and Inv and Inv.CountByUid then
+                        plantHave = tonumber(Inv.CountByUid(plantUid)) or 0
+                    end
+                    if plantUid <= 0 or plantHave <= 0 then
+                        return false
+                    end
+                end
+            end
+        end
+    end
+    local pUids = row.seedBufferPlantUids
+    if type(pUids) == "table" then
+        for i = 1, #pUids do
+            local uid = tonumber(pUids[i]) or 0
+            if uid > 0 then
+                local credit = Inv and Inv.CountByUid and tonumber(Inv.CountByUid(uid)) or 0
+                if credit <= 0 then
+                    return false
+                end
+            end
+        end
+    end
+    return anyEmpty
 end
 
 local function ApplyBuySeedsStatus(row, buffer)
@@ -3476,8 +3533,11 @@ local function ApplySeedBufferStatus(row)
     end
     local why = type(climb) == "table" and tostring(climb.why or "") or ""
     local emptyLine = SeedBufferHasEmptyLine(row)
-    -- Red Buy seeds only for a completely empty line. A partial cushion that
-    -- shares a family with another empty line stays Seed buffer.
+    local cushionOnly = emptyLine and SeedBufferEmptyIsCushionOnly(row)
+    -- Red Buy seeds when Upgrade says need_buy / no_family (player must buy a
+    -- vendor seed). A partial cushion that shares a family with another empty
+    -- line stays Seed buffer. Cushion-only empties (0 seeds, plant still owned)
+    -- without a purchase climb match plant watches → Seed buffer.
     if emptyLine and (why == "need_buy" or why == "no_family") then
         ApplyBuySeedsStatus(row, buffer)
         return
@@ -3518,8 +3578,10 @@ local function ApplySeedBufferStatus(row)
         row.craftableShared = false
         return
     end
-    -- Empty line with no climb in progress: Buy seeds (red), not Restocking.
-    if emptyLine then
+    -- Empty line with no climb: Buy seeds only when non-recoverable. Cushion-only
+    -- (plants still owned) stays Seed buffer — do not imply a vendor buy for a
+    -- mid/top tier seed that AutoGrow / Upgrade cannot purchase directly.
+    if emptyLine and not cushionOnly then
         ApplyBuySeedsStatus(row, buffer)
         return
     end
