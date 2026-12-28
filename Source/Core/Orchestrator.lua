@@ -22,6 +22,10 @@ Orch._inTick = false
 -- empty plots are not held forever when NeedsRefineFirst disagrees with Issue (#35 N3).
 Orch.REFINE_FIRST_MAX_MISSES = 3
 Orch._refineFirstMisses = 0
+-- After a refine defer, the next Orch tick runs refine and skips the cold
+-- plant probe so PickPlant + CollectIntents never share a tick (#117).
+-- Ticks are at least 1s apart, so this counts ticks, not frames.
+Orch._refineDeferSkipNext = false
 
 local function SetPhase(phase, reason)
     phase = tostring(phase or "idle")
@@ -250,6 +254,7 @@ end
 
 function Orch.OnAutoGrowDisabled()
     SetPhase("idle", "autogrow-off")
+    Orch._refineDeferSkipNext = false
     Orch.ClearFillBlocked()
     if StockPiler.Scheduler and StockPiler.Scheduler.SetAutoGrowIdle then
         StockPiler.Scheduler.SetAutoGrowIdle(true)
@@ -520,10 +525,21 @@ function Orch._TickBody()
     else
         Orch._refineFirstMisses = 0
     end
+    -- Honor refine latch before the plant probe: this tick runs CollectIntents
+    -- and must not cold-pick (#117 follow-up).
+    local honorRefineLatch = Orch._refineDeferSkipNext == true
     -- One plant-queue probe per tick (nil-cache makes idle re-entry O(1)).
+    -- On the refine-run latch tick, reuse the last probe only (no PickPlant).
     local hasSeeds = false
-    if canPlant and not usRefineFirst and Grow and Grow.GetPlantJob then
-        local job = Grow.GetPlantJob()
+    if canPlant and not usRefineFirst and Grow then
+        local job = nil
+        if honorRefineLatch == true then
+            if Grow.PeekCachedPlantJob then
+                job = Grow.PeekCachedPlantJob()
+            end
+        elseif Grow.GetPlantJob then
+            job = Grow.GetPlantJob()
+        end
         hasSeeds = type(job) == "table" and (tonumber(job.seedUid) or 0) > 0
     end
     local needAdditives = Grow and Grow.NeedsCurrentStageAdditive
@@ -622,6 +638,22 @@ function Orch._TickBody()
     end
     local refineDue = allowRefine == true
         and Refine.RefineCheckDue and Refine.RefineCheckDue() == true
+    -- At most one cold walk per Orch tick: PickPlant or CollectIntents (#117).
+    -- Tick N cold-picks + defers; tick N+1 skips cold pick and runs TryTick.
+    if refineDue ~= true then
+        if honorRefineLatch == true then
+            Orch._refineDeferSkipNext = false
+        end
+    elseif honorRefineLatch == true then
+        Orch._refineDeferSkipNext = false
+    elseif Grow and Grow.PickedThisFrame and Grow.PickedThisFrame() == true
+        and Refine.PeekCachedIntents and Refine.PeekCachedIntents() == nil
+    then
+        Orch._refineDeferSkipNext = true
+        HoldFastTick(Sch)
+        EndTick()
+        return
+    end
     if refineDue and Refine.TryTick then
         local ok = Refine.TryTick(opId)
         if ok == true then
@@ -656,12 +688,18 @@ function Orch._TickBody()
             end
         else
         -- After a failed non-refine-first refine (or refine-first miss budget),
-        -- re-probe once and plant same tick.
+        -- re-probe once and plant same tick. Skip when this tick already ran
+        -- PickPlantCandidate: a refine miss changes nothing in bags, so a
+        -- second walk would return the same answer (#116). Also skip on the
+        -- refine-run latch tick: CollectIntents already ran; do not cold-pick.
         if canPlant and Grow and Grow.MarkPlantJobDirty then
-            Grow.MarkPlantJobDirty("refine-miss")
-            if Grow.GetPlantJob then
-                local job = Grow.GetPlantJob()
-                hasSeeds = type(job) == "table" and (tonumber(job.seedUid) or 0) > 0
+            local alreadyPicked = Grow.PickedThisFrame and Grow.PickedThisFrame() == true
+            if alreadyPicked ~= true and honorRefineLatch ~= true then
+                Grow.MarkPlantJobDirty("refine-miss")
+                if Grow.GetPlantJob then
+                    local job = Grow.GetPlantJob()
+                    hasSeeds = type(job) == "table" and (tonumber(job.seedUid) or 0) > 0
+                end
             end
         end
         if canPlant and hasSeeds and not holdHarvestBatch then
@@ -786,5 +824,6 @@ function Orch.Shutdown()
     Orch._initialized = false
     Orch.Phase = "idle"
     Orch._brewPhase = nil
+    Orch._refineDeferSkipNext = false
     Orch.ClearFillBlocked()
 end

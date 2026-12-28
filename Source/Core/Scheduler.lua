@@ -795,6 +795,10 @@ local function OnSessionLoaded()
     local charChanged = charKey ~= "" and prevKey ~= "" and charKey ~= prevKey
     local PS = StockPiler.PlanSnapshot
     local firstPlan = PS == nil or PS.Get == nil or type(PS.Get()) ~= "table"
+    if charChanged and StockPiler.Buy and StockPiler.Buy.ForgetQueuedJobs then
+        -- Another character's buy queue must not paint this Budget chip.
+        StockPiler.Buy.ForgetQueuedJobs()
+    end
     if PS then
         if charChanged or (firstPlan and prevKey == "") then
             if PS.Clear then

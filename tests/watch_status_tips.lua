@@ -153,6 +153,8 @@ end
 local function clearTwinCache()
     SM._growTwinCache = {}
     SM._growTwinCacheSnap = nil
+    SM._growTwinCacheOnly = nil
+    SM._growTwinCacheOnlyGen = nil
     SM._plantUidCache = {}
     SM._plantUidCacheSnap = nil
 end

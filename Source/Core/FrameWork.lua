@@ -211,6 +211,9 @@ function FW.EnqueueWarmHave(gen)
             end
             if state.phase == nil then
                 state.phase = "collect"
+                if StockPiler.Perf and StockPiler.Perf.Mark then
+                    StockPiler.Perf.Mark("Prewarm.HaveCollect")
+                end
                 if P.BeginWarmHaveSlice then
                     local result = P.BeginWarmHaveSlice()
                     if result == "done" then
@@ -227,6 +230,9 @@ function FW.EnqueueWarmHave(gen)
             end
             if state.phase == "collect" or state.phase == "bag" then
                 state.phase = "bag"
+                if StockPiler.Perf and StockPiler.Perf.Mark then
+                    StockPiler.Perf.Mark("Prewarm.HaveBag")
+                end
                 if P.FinishWarmHaveSlice then
                     local result = P.FinishWarmHaveSlice()
                     -- Defer, or keep the bag cursor for the next Pump.
@@ -250,6 +256,9 @@ function FW.EnqueueDemand(gen)
             local P = StockPiler.Planner
             if not P then
                 return "done"
+            end
+            if StockPiler.Perf and StockPiler.Perf.Mark then
+                StockPiler.Perf.Mark("Prewarm.Demand")
             end
             if state.phase == nil then
                 state.phase = "build"

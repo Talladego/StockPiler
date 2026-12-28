@@ -2,6 +2,14 @@
 
 Newest sections first. The release workflow reads the `## X.Y.Z` section for the version it packs and refuses to publish when that section is missing.
 
+## 1.1.8
+
+- Stocked potion watches now show Seed buffer instead of Buy seeds when you still have the plant to refine into seeds.
+- Watch targets can be set up to 999.
+- AutoBuy tells you when the next buy costs more than the Budget you have left, and the Budget chip and waiting Watch rows show Budget short or Budget spent.
+- Performance improvements.
+- Bug fixes.
+
 ## 1.1.7
 
 - AutoBrew no longer uses Pristine Arboreal Resin in place of Majestic Goldweed.

@@ -69,7 +69,7 @@ check(string.find(pack, "tests", 1, true) == nil, "the release zip pack does not
 local unsubscribed = {}
 local nextToken = 0
 StockPiler = {
-    Version = "1.1.7",
+    Version = "1.1.8",
     T = function(key) return tostring(key) end,
     Util = { T = function(key) return tostring(key) end },
     Settings = {},

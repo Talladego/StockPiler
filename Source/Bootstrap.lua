@@ -3,7 +3,7 @@
 ----------------------------------------------------------------
 
 StockPiler = StockPiler or {}
-StockPiler.Version = L"1.1.7"
+StockPiler.Version = L"1.1.8"
 
 local function T(key, tokens)
     return StockPiler.Util.T(key, tokens)
@@ -352,6 +352,47 @@ local function DumpAll()
     Print(T("boot.dumpall_dumped"))
 end
 
+-- RoR idle frames are often about 140-155 ms. Keep hitch captures at or
+-- above this floor so those frames are not logged as spikes.
+local PERF_FLOOR_MS = 250
+
+local function PerfThresholdSetter(perf)
+    if type(perf) ~= "table" then
+        return nil
+    end
+    local set = perf.SetFrameThreshold or perf.SetThreshold
+    if type(set) ~= "function" then
+        return nil
+    end
+    return set
+end
+
+local function PerfThresholdGetter(perf)
+    if type(perf) ~= "table" then
+        return nil
+    end
+    local get = perf.GetFrameThreshold or perf.GetThreshold
+    if type(get) ~= "function" then
+        return nil
+    end
+    return get
+end
+
+-- Returns the effective milliseconds, and whether the live value was raised.
+local function RaiseLivePerfFloor(perf)
+    local get = PerfThresholdGetter(perf)
+    local set = PerfThresholdSetter(perf)
+    if get == nil or set == nil then
+        return nil, false
+    end
+    local thr = tonumber(get()) or 0
+    if thr >= PERF_FLOOR_MS then
+        return thr, false
+    end
+    local applied = tonumber(set(PERF_FLOOR_MS)) or PERF_FLOOR_MS
+    return applied, true
+end
+
 function StockPiler.OnSlash(input)
     local text = ""
     if input ~= nil then
@@ -559,12 +600,20 @@ function StockPiler.OnSlash(input)
         end,
         ["perf on"] = function()
             local perf = StockPiler.Perf
+            -- RoR idle floor is often about 140-155 ms; keep captures above that noise.
+            local applied, raised = RaiseLivePerfFloor(perf)
             if perf and perf.SetEnabled then
                 perf.SetEnabled(true)
             elseif perf and perf.Enable then
                 perf.Enable()
             end
-            Print(T("boot.perf.on"))
+            if raised then
+                Print(T("boot.perf.on_floor", {
+                    ms = tostring(applied or PERF_FLOOR_MS),
+                }))
+            else
+                Print(T("boot.perf.on"))
+            end
         end,
         ["perf off"] = function()
             local perf = StockPiler.Perf
@@ -748,20 +797,40 @@ local function ClearBootBusTokens()
     StockPiler._bootBusTokens = nil
 end
 
+-- LibPerf 1.2.x persists a scope at Settings.scopes.<lowercase id>.
+-- Older builds used the flat Settings.<ScopeName> key. There is no public
+-- getter for that table; Scope() restores it onto the live scope object.
+local function SavedLibPerfScope()
+    if type(LibPerf) ~= "table" or type(LibPerf.Settings) ~= "table" then
+        return nil
+    end
+    local settings = LibPerf.Settings
+    local scopes = settings.scopes
+    if type(scopes) == "table" then
+        local saved = scopes.stockpiler
+        if type(saved) ~= "table" then
+            saved = scopes.StockPiler
+        end
+        if type(saved) == "table" then
+            return saved
+        end
+    end
+    if type(settings.StockPiler) == "table" then
+        return settings.StockPiler
+    end
+    return nil
+end
+
 function StockPiler.Initialize()
     ClearBootBusTokens()
     StockPiler.Persistence.EnsureSettings()
-    -- LibPerf owns enable/threshold (saved in LibPerf.Settings, restored on reload).
-    -- Forcing off here persisted perf OFF and wiped /libperf StockPiler on 50.
-    -- A fresh player has no saved scope, so profiling stays off until they opt in.
+    -- LibPerf owns enable/threshold and restores them before this runs.
+    -- Only a player with no saved scope starts off. A saved opt-in or
+    -- opt-out is left as LibPerf restored it (#114).
     local perf = StockPiler.Perf
     if perf then
-        local savedScope = nil
-        if type(LibPerf) == "table" and type(LibPerf.Settings) == "table" then
-            savedScope = LibPerf.Settings.StockPiler
-        end
-        local forceOff = perf.Available ~= true or type(savedScope) ~= "table"
-        if forceOff then
+        local savedScope = SavedLibPerfScope()
+        if type(savedScope) ~= "table" then
             if perf.SetEnabled then
                 perf.SetEnabled(false)
             elseif perf.Disable then
@@ -960,6 +1029,9 @@ function StockPiler.Shutdown()
     end
     if StockPiler.Scheduler and StockPiler.Scheduler.Shutdown then
         StockPiler.Scheduler.Shutdown()
+    end
+    if StockPiler.Buy and StockPiler.Buy.ForgetQueuedJobs then
+        StockPiler.Buy.ForgetQueuedJobs()
     end
     if StockPiler.RecipeSpec and StockPiler.RecipeSpec.SlimAllRecipesForStorage then
         StockPiler.RecipeSpec.SlimAllRecipesForStorage()
