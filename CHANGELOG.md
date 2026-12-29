@@ -2,6 +2,10 @@
 
 Newest sections first. The release workflow reads the `## X.Y.Z` section for the version it packs and refuses to publish when that section is missing.
 
+## 1.1.9
+
+- Brewing no longer saves a recipe onto the wrong potion when a different potion shows up in your bags. The learned recipe stays with the potion you actually brewed.
+
 ## 1.1.8
 
 - Stocked potion watches now show Seed buffer instead of Buy seeds when you still have the plant to refine into seeds.

@@ -350,6 +350,61 @@ local function SessionRecipeLatch()
     return materials, recipeKey, skillUp
 end
 
+local function MaterialsHaveMain(materials)
+    if type(materials) ~= "table" then
+        return false
+    end
+    for i = 1, #materials do
+        if materials[i].role == "main" then
+            return true
+        end
+    end
+    return false
+end
+
+local function MaterialsFingerprint(materials)
+    local RS = StockPiler.RecipeSpec
+    if RS and RS.RecipeSpecKey and type(materials) == "table" then
+        return tostring(RS.RecipeSpecKey(materials) or "")
+    end
+    return ""
+end
+
+--- Prefer session.recipe, but not over a readable live board with a different fingerprint.
+--- Returns materials, recipeKey, fromSession, sessionSkillUp.
+local function ResolveLatchMaterials()
+    local sessionMats, sessionKey, sessionSkillUp = SessionRecipeLatch()
+    local slots = BL.CaptureApothecaryMaterials()
+    local boardMats = nil
+    if slots ~= nil then
+        boardMats = AggregateMaterials(slots)
+    end
+    if type(boardMats) == "table" and #boardMats > 0 then
+        local boardKey = MaterialsFingerprint(boardMats)
+        if MaterialsHaveMain(boardMats) then
+            if type(sessionMats) == "table" then
+                local sessKey = tostring(sessionKey or "")
+                if sessKey == "" then
+                    sessKey = MaterialsFingerprint(sessionMats)
+                end
+                if boardKey ~= "" and sessKey ~= "" and boardKey ~= sessKey then
+                    return boardMats, boardKey, false, sessionSkillUp
+                end
+                return sessionMats, sessKey, true, sessionSkillUp
+            end
+            return boardMats, boardKey, false, sessionSkillUp
+        end
+        if type(sessionMats) == "table" then
+            return sessionMats, tostring(sessionKey or ""), true, sessionSkillUp
+        end
+        return boardMats, boardKey, false, sessionSkillUp
+    end
+    if type(sessionMats) == "table" then
+        return sessionMats, tostring(sessionKey or ""), true, sessionSkillUp
+    end
+    return nil, nil, false, false
+end
+
 local function MaterialsStability(materials)
     local RS = StockPiler.RecipeSpec
     if not (RS and RS.MaterialsToSpecSlots and RS.SpecStabilityTotal) then
@@ -362,28 +417,13 @@ end
 --- Keep a soft board snapshot while the apo recipe is loaded (VALID), so instant
 --- SUCCESS / bag-update / "You created" can still learn after the board clears.
 function BL.RefreshBoardSnapshot()
-    local sessionMats, sessionKey, sessionSkillUp = SessionRecipeLatch()
-    local materials = sessionMats
-    local recipeKey = sessionKey or ""
-    if type(materials) ~= "table" then
-        local slots = BL.CaptureApothecaryMaterials()
-        if slots == nil then
-            return false
-        end
-        materials = AggregateMaterials(slots)
-    end
-    local hasMain = false
-    for i = 1, #materials do
-        if materials[i].role == "main" then
-            hasMain = true
-            break
-        end
-    end
-    if not hasMain then
+    local materials, recipeKey, fromSession, sessionSkillUp = ResolveLatchMaterials()
+    if type(materials) ~= "table" or not MaterialsHaveMain(materials) then
         return false
     end
-    if recipeKey == "" and StockPiler.RecipeSpec and StockPiler.RecipeSpec.RecipeSpecKey then
-        recipeKey = tostring(StockPiler.RecipeSpec.RecipeSpecKey(materials) or "")
+    recipeKey = tostring(recipeKey or "")
+    if recipeKey == "" then
+        recipeKey = MaterialsFingerprint(materials)
     end
     -- Sticky SkillUp only while this snapshot is still a SkillUp session.
     local skillUpOrigin = sessionSkillUp == true or LatchSkillUpOrigin()
@@ -397,7 +437,7 @@ function BL.RefreshBoardSnapshot()
     else
         BL._lastBoardSkillUpOrigin = nil
     end
-    BL._lastBoardFromSession = sessionMats ~= nil
+    BL._lastBoardFromSession = fromSession == true
     -- A loaded board is not a brew. Only Perform / PERFORMING may arm a learn.
     BL._lastBoardFromPerform = nil
     return true
@@ -451,34 +491,49 @@ function BL.HasFreshPendingCraftForFrame(tradeSkill)
     return true
 end
 
+local function PendingBagGained(pending)
+    if type(pending) ~= "table" then
+        return false
+    end
+    local after = SnapshotPotionCounts()
+    local before = pending.potionCountsBefore or {}
+    for uid, count in pairs(after) do
+        if (tonumber(count) or 0) > (tonumber(before[uid]) or 0) then
+            return true
+        end
+    end
+    return false
+end
+
+--- A prior brew may still be waiting for its bag. Settle or drop it before a new Perform.
+local function SettleAwaitingPendingBeforeNewPerform()
+    local pending = BL._pendingCraft
+    if type(pending) ~= "table" then
+        return
+    end
+    if PendingBagGained(pending) then
+        BL.CompletePendingCraftLearn()
+    end
+    if type(BL._pendingCraft) == "table" then
+        BL._pendingCraft = nil
+    end
+end
+
 function BL.BeginPendingCraft()
     if BL.HasFreshPendingCraftForFrame() then
         return true
     end
-    local sessionMats, sessionKey, sessionSkillUp = SessionRecipeLatch()
-    local materials = sessionMats
-    local recipeKey = sessionKey or ""
-    local fromSession = sessionMats ~= nil
+    SettleAwaitingPendingBeforeNewPerform()
+    local materials, recipeKey, fromSession, sessionSkillUp = ResolveLatchMaterials()
     if type(materials) ~= "table" then
-        local slots = BL.CaptureApothecaryMaterials()
-        if slots == nil then
-            -- Instant craft may clear the board before PERFORMING; keep last board if fresh.
-            return BL.ArmPendingFromLastBoard() == true
-        end
-        materials = AggregateMaterials(slots)
-        fromSession = false
+        -- Instant craft may clear the board before PERFORMING; keep last board if fresh.
+        return BL.ArmPendingFromLastBoard() == true
     end
-    local hasMain = false
-    for i = 1, #materials do
-        if materials[i].role == "main" then
-            hasMain = true
-            break
-        end
-    end
-    if not hasMain then
+    if not MaterialsHaveMain(materials) then
         BL._pendingCraft = nil
         return false
     end
+    recipeKey = tostring(recipeKey or "")
     if recipeKey == "" and StockPiler.RecipeSpec and StockPiler.RecipeSpec.RecipeSpecKey then
         recipeKey = StockPiler.RecipeSpec.RecipeSpecKey(materials) or ""
     end
@@ -495,7 +550,7 @@ function BL.BeginPendingCraft()
     else
         BL._lastBoardSkillUpOrigin = nil
     end
-    BL._lastBoardFromSession = fromSession
+    BL._lastBoardFromSession = fromSession == true
     BL._lastBoardFromPerform = true
     BL._pendingCraft = {
         materials = materials,
@@ -503,7 +558,7 @@ function BL.BeginPendingCraft()
         potionCountsBefore = potionCounts,
         successChance = successChance,
         skillUpOrigin = skillUpOrigin,
-        fromSessionRecipe = fromSession,
+        fromSessionRecipe = fromSession == true,
         fromPerform = true,
         at = NowSec(),
     }
@@ -550,6 +605,12 @@ local function MainEffectId(materials)
             if id <= 0 then
                 id = BonusEffectId(row)
             end
+            if id <= 0 and type(row.itemData) == "table" then
+                id = tonumber(row.itemData.effectId) or 0
+            end
+            if id <= 0 then
+                id = tonumber(row.effectId) or 0
+            end
             if id > 0 then
                 return id
             end
@@ -558,6 +619,55 @@ local function MainEffectId(materials)
     return 0
 end
 
+--- Finished potions usually have no crafting EFFECT bonus. Use stored/Classify effect.
+local function PotionOutputEffectId(out)
+    local uid = tonumber(out and out.uniqueID) or 0
+    local MS = StockPiler.MaterialSpec
+    local RS = StockPiler.RecipeSpec
+    local effectKey = nil
+    if uid > 0 and RS and RS.GetPotion then
+        local potion = RS.GetPotion(uid)
+        if type(potion) == "table" and type(potion.effectKey) == "string" and potion.effectKey ~= "" then
+            effectKey = potion.effectKey
+        end
+    end
+    if (type(effectKey) ~= "string" or effectKey == "") and type(out) == "table" then
+        if type(out.effectKey) == "string" and out.effectKey ~= "" then
+            effectKey = out.effectKey
+        elseif type(out.itemData) == "table" and type(out.itemData.effectKey) == "string"
+            and out.itemData.effectKey ~= ""
+        then
+            effectKey = out.itemData.effectKey
+        end
+    end
+    if (type(effectKey) ~= "string" or effectKey == "")
+        and StockPiler.Classify and StockPiler.Classify.GetEffectKey
+    then
+        local probe = nil
+        if type(out) == "table" and type(out.itemData) == "table" then
+            probe = out.itemData
+        elseif uid > 0 then
+            probe = { uniqueID = uid, name = out and out.name }
+        end
+        if type(probe) == "table" then
+            effectKey = StockPiler.Classify.GetEffectKey(probe)
+        end
+    end
+    if type(effectKey) == "string" and effectKey ~= "" then
+        if RS and RS.NormalizeEffectKeyForUi then
+            effectKey = RS.NormalizeEffectKeyForUi(effectKey) or effectKey
+        end
+        if MS and MS.EffectIdFromKey then
+            local id = tonumber(MS.EffectIdFromKey(effectKey)) or 0
+            if id > 0 then
+                return id
+            end
+        end
+    end
+    return BonusEffectId(out and out.itemData)
+end
+
+--- Keep an output when its effect is unknown or equals the main. Drop known mismatches.
 local function FilterOutputsForMain(materials, outputs)
     local mainEffect = MainEffectId(materials)
     if mainEffect <= 0 or type(outputs) ~= "table" then
@@ -566,12 +676,44 @@ local function FilterOutputsForMain(materials, outputs)
     local kept = {}
     for i = 1, #outputs do
         local out = outputs[i]
-        local effect = BonusEffectId(out and out.itemData)
-        if effect > 0 and effect == mainEffect then
+        local effect = PotionOutputEffectId(out)
+        if effect <= 0 or effect == mainEffect then
             kept[#kept + 1] = out
         end
     end
     return kept
+end
+
+local function NarrowName(value)
+    local narrow = ToNarrow(value)
+    if type(narrow) ~= "string" then
+        return ""
+    end
+    return string.lower(narrow)
+end
+
+--- Prefer bag outputs whose name matches "You created ...". Keep the effect-filtered
+--- list when no name matches, so a wstring/link mismatch does not drop a real brew.
+local function PreferChatNamedOutputs(outputs, createdName)
+    if type(outputs) ~= "table" or createdName == nil or createdName == "" then
+        return outputs
+    end
+    local want = NarrowName(createdName)
+    if want == "" then
+        return outputs
+    end
+    local matched = {}
+    for i = 1, #outputs do
+        local out = outputs[i]
+        local got = NarrowName(out and (out.nameNarrow or out.name))
+        if got ~= "" and (got == want or string.find(got, want, 1, true) or string.find(want, got, 1, true)) then
+            matched[#matched + 1] = out
+        end
+    end
+    if #matched > 0 then
+        return matched
+    end
+    return outputs
 end
 
 function BL.CompletePendingCraftLearn(opts)
@@ -588,11 +730,25 @@ function BL.CompletePendingCraftLearn(opts)
 
     local after = SnapshotPotionCounts()
     local outputs = {}
+    local gainedAny = false
     if opts.failed ~= true then
         outputs = DiffPotionOutputs(pending.potionCountsBefore, after)
-        if pending.rearmed == true then
-            outputs = FilterOutputsForMain(pending.materials, outputs)
+        gainedAny = #outputs > 0
+        outputs = FilterOutputsForMain(pending.materials, outputs)
+        outputs = PreferChatNamedOutputs(outputs, pending.chatCreatedName)
+    end
+    -- Bag gained a potion whose known effect disagrees with this board. Do not wait
+    -- and do not teach the next matching gain to this pending recipe.
+    if gainedAny and #outputs == 0 and opts.failed ~= true then
+        if StockPiler.Debug and StockPiler.Debug.LogOp then
+            StockPiler.Debug.LogOp("brewlearn", "reject bag gain effect != main")
         end
+        BL._pendingCraft = nil
+        BL._lastBoardSkillUpOrigin = nil
+        BL._lastBoardMaterials = nil
+        BL._lastBoardFromPerform = nil
+        BL._lastBoardPotionCounts = after
+        return false
     end
     -- Keep pending when bag has not updated yet (SUCCESS can beat inventory).
     if #outputs == 0 and opts.failed ~= true then
@@ -625,6 +781,8 @@ function BL.CompletePendingCraftLearn(opts)
         if at <= 0 or (now > 0 and (now - at) > BOARD_SNAPSHOT_TTL_SEC) then
             BL._pendingCraft = nil
             BL._lastBoardSkillUpOrigin = nil
+        else
+            pending.awaitingBag = true
         end
         return false
     end
@@ -678,32 +836,14 @@ function BL.CompletePendingCraftLearn(opts)
     end
     local RS = StockPiler.RecipeSpec
     local ok = false
-    -- Prefer materials latched from the brew-session recipe (stable SkillUp / watch load).
-    -- Fall back to live session.recipe, then pending board snapshot.
+    -- Keep the materials latched at Perform. A later AutoBrew session must not
+    -- rewrite this pending board after the bag lands.
     local materials = pending.materials
     local Brew = StockPiler.Brew
     local session = Brew and Brew.GetSession and Brew.GetSession() or nil
     local intendedKey = tostring(pending.recipeKey or "")
     if intendedKey == "" and type(session) == "table" then
         intendedKey = tostring(session.recipeSpecKey or "")
-    end
-    if pending.fromSessionRecipe ~= true
-        and type(session) == "table"
-        and type(session.recipe) == "table"
-    then
-        local exact = MaterialsFromSavedRecipe(session.recipe)
-        if type(exact) == "table" and #exact > 0 then
-            materials = exact
-            pending.fromSessionRecipe = true
-            if intendedKey == "" then
-                intendedKey = tostring(session.recipeSpecKey or "")
-            end
-            pending.recipeKey = intendedKey
-            if session.skillUp == true or session.recipe.skillUpOrigin == true then
-                pending.skillUpOrigin = true
-                pendingSkillUp = true
-            end
-        end
     end
     local skillUpOrigin = pendingSkillUp == true
         or pending.skillUpOrigin == true
