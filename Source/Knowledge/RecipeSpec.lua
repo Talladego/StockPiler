@@ -358,6 +358,9 @@ local function PotionEffectIdForUid(uid)
         if StockPiler.Items and StockPiler.Items.AsItemData then
             probe = StockPiler.Items.AsItemData(uid)
         end
+        if type(probe) ~= "table" and StockPiler.Inventory and StockPiler.Inventory.GetSample then
+            probe = StockPiler.Inventory.GetSample(uid)
+        end
         if type(probe) ~= "table" then
             probe = { uniqueID = uid }
         end
@@ -371,6 +374,46 @@ local function PotionEffectIdForUid(uid)
         norm = RS.NormalizeEffectKeyForUi(effectKey) or effectKey
     end
     return tonumber(MS.EffectIdFromKey(norm)) or 0
+end
+
+function RS.GetPotionEffectId(uid)
+    return PotionEffectIdForUid(uid)
+end
+
+local function RecipeMainEffectId(recipe, recipeSpecKey)
+    local fx = tonumber(string.match(tostring(recipeSpecKey or ""), "fx:(%d+)")) or 0
+    if fx > 0 then
+        return fx
+    end
+    if type(recipe) ~= "table" then
+        local recipes = RecipesTable()
+        recipe = type(recipes) == "table" and recipes[tostring(recipeSpecKey or "")] or nil
+    end
+    if type(recipe) ~= "table" or type(recipe.slots) ~= "table" then
+        return 0
+    end
+    for i = 1, #recipe.slots do
+        local spec = ResolveSlotSpec(recipe.slots[i])
+        if type(spec) == "table" and tostring(spec.role or "") == "main" then
+            local mainEffectId = tonumber(spec.effectId) or 0
+            if mainEffectId <= 0 and type(spec.bonuses) == "table" then
+                local MS = StockPiler.MaterialSpec
+                local B = MS and MS.CraftBonusRefs and MS.CraftBonusRefs()
+                local effectRef = (B and B.EFFECT) or 6
+                mainEffectId = tonumber(spec.bonuses[effectRef]) or 0
+            end
+            if mainEffectId > 0 then
+                return mainEffectId
+            end
+        end
+    end
+    return 0
+end
+
+local function PotionEffectMismatchesMain(uid, recipe, recipeSpecKey)
+    local mainFx = RecipeMainEffectId(recipe, recipeSpecKey)
+    local potionFx = PotionEffectIdForUid(uid)
+    return mainFx > 0 and potionFx > 0 and potionFx ~= mainFx
 end
 
 local function RecipeOutcomeEffectIdSet(recipe)
@@ -445,7 +488,26 @@ local function PruneOutcomesMismatchedToMainEffect(recipe)
             end
         end
     end
+    local function ClampInflatedCrafts()
+        local successes = 0
+        for _, oc in pairs(recipe.outcomes) do
+            if type(oc) == "table" then
+                successes = successes + (tonumber(oc.successes) or 0)
+            end
+        end
+        -- Outcome successes can exceed crafts when one brew records more than one uid.
+        -- Clamp inflated crafts left behind after a prune; do not raise crafts to the sum.
+        if successes > 0 then
+            if (tonumber(recipe.crafts) or 0) > successes then
+                recipe.crafts = successes
+            end
+            if (tonumber(recipe.brewSuccesses) or 0) > successes then
+                recipe.brewSuccesses = successes
+            end
+        end
+    end
     if mainEffectId <= 0 then
+        ClampInflatedCrafts()
         return 0
     end
     local recipeKey = tostring(recipe.recipeSpecKey or "")
@@ -472,6 +534,7 @@ local function PruneOutcomesMismatchedToMainEffect(recipe)
             end
         end
     end
+    ClampInflatedCrafts()
     if recipe.activeOutcomeUid == nil or recipe.outputUid == nil then
         for uidKey, oc in pairs(recipe.outcomes) do
             if type(oc) == "table" then
@@ -2879,6 +2942,21 @@ function RS.RegisterKnownPotion(outputUid, out, recipeSpecKey, quality, opts)
             existing.skillUpOrigin = true
         end
     end
+    recipeSpecKey = tostring(recipeSpecKey or "")
+    if quality ~= "failed" and recipeSpecKey ~= ""
+        and PotionEffectMismatchesMain(outputUid, nil, recipeSpecKey)
+    then
+        if StockPiler.Debug and StockPiler.Debug.LogOp then
+            StockPiler.Debug.LogOp(
+                "recipe",
+                "reject RegisterKnownPotion effect mismatch uid=" .. tostring(outputUid)
+            )
+        end
+        if isNew == true then
+            return nil, false, false, false
+        end
+        return existing, false, false, false
+    end
     -- Chat-link imports must not rename a potion, switch its active recipe,
     -- drop a weaker key, or write the shared item cache.
     local linkImport = opts.linkImport == true
@@ -2905,7 +2983,6 @@ function RS.RegisterKnownPotion(outputUid, out, recipeSpecKey, quality, opts)
             "potion"
         )
     end
-    recipeSpecKey = tostring(recipeSpecKey or "")
     local recipeKeyAdded = false
     local replacedWeaker = false
     if linkImport and quality ~= "failed" and recipeSpecKey ~= "" then
@@ -3534,15 +3611,27 @@ function RS.StoreLearnedRecipeSpec(materials, outputs, opts)
         local uid = tonumber(out and out.uniqueID) or 0
         local quality = OutputQuality(out)
         if uid > 0 and quality ~= "failed" then
-            byUid[uid] = out
-            if quality == "potent" then
-                betterCount = betterCount + 1
-            elseif quality == "volatile" then
-                volatileCount = volatileCount + 1
-            elseif quality == "good" and goodUid == nil then
-                goodUid = uid
+            if PotionEffectMismatchesMain(uid, { slots = slots }, fingerprint) then
+                if StockPiler.Debug and StockPiler.Debug.LogOp then
+                    StockPiler.Debug.LogOp(
+                        "recipe",
+                        "reject StoreLearned outcome effect mismatch uid=" .. tostring(uid)
+                    )
+                end
+            else
+                byUid[uid] = out
+                if quality == "potent" then
+                    betterCount = betterCount + 1
+                elseif quality == "volatile" then
+                    volatileCount = volatileCount + 1
+                elseif quality == "good" and goodUid == nil then
+                    goodUid = uid
+                end
             end
         end
+    end
+    if opts.failed ~= true and #outputs > 0 and next(byUid) == nil then
+        return false
     end
     local producedAny = next(byUid) ~= nil
     local failed = not producedAny
@@ -3657,6 +3746,9 @@ function RS.StoreLearnedRecipeSpec(materials, outputs, opts)
     end
 
     recipes[fingerprint] = recipe
+    if PruneOutcomesMismatchedToMainEffect(recipe) > 0 then
+        structuralChange = true
+    end
     -- Defensive: tag liniment-class when main is a special liniment ingredient.
     if recipe.linimentClass ~= true then
         local ME = StockPiler.MaterialExceptions
