@@ -469,7 +469,8 @@ RS.ValidateAndRepairSavedRecipes()
 local repaired = StockPiler.Account.recipes[recoveryKey]
 check(type(repaired) == "table", "Recovery recipe survives prune")
 eq(repaired.outcomes["3000904"], nil, "prune drops the Brilliance outcome")
-eq(tonumber(repaired.crafts) or 0, 10, "prune recomputes crafts from remaining outcomes")
+eq(tonumber(repaired.crafts) or 0, 10, "prune lowers crafts by the dropped outcome successes")
+eq(tonumber(repaired.brewSuccesses) or 0, 10, "prune lowers brewSuccesses by the dropped outcome successes")
 eq(tonumber(repaired.outputUid) or 0, 3000209, "prune restores Recovery outputUid")
 
 reset_learn()
@@ -486,7 +487,46 @@ StockPiler.Account.recipes[recoveryKey] = {
 }
 RS.ValidateAndRepairSavedRecipes()
 repaired = StockPiler.Account.recipes[recoveryKey]
-eq(tonumber(repaired and repaired.crafts) or 0, 10, "repair clamps crafts left behind after an earlier prune")
+eq(tonumber(repaired and repaired.crafts) or 0, 15, "validate does not clamp crafts when prune drops nothing")
+eq(tonumber(repaired and repaired.brewSuccesses) or 0, 15,
+    "validate does not clamp brewSuccesses when prune drops nothing")
+
+----------------------------------------------------------------
+-- A success whose only uid was refused by the store gate does not bump crafts.
+----------------------------------------------------------------
+reset_learn()
+StockPiler.Account.recipes[recoveryKey] = {
+    recipeSpecKey = recoveryKey,
+    slots = RS.MaterialsToSpecSlots(recoveryMats),
+    outcomes = {
+        ["3000209"] = { successes = 7, quality = "good" },
+    },
+    crafts = 7,
+    brewSuccesses = 7,
+    brewAttempts = 7,
+    outputUid = 3000209,
+    activeOutcomeUid = 3000209,
+}
+stored = RS.StoreLearnedRecipeSpec(recoveryMats, {
+    {
+        uniqueID = 3000904,
+        name = "Potent Lasting Potion of Brilliance",
+        lastDelta = 1,
+        itemData = potion(3000904, "Potent Lasting Potion of Brilliance", "int"),
+    },
+}, {})
+eq(stored, false, "refused-uid brew is not stored")
+eq(recipe_count(), 1, "refused-uid brew does not create another recipe")
+eq(tonumber(StockPiler.Account.recipes[recoveryKey].crafts) or 0, 7,
+    "refused-uid brew does not increment crafts")
+eq(tonumber(StockPiler.Account.recipes[recoveryKey].brewAttempts) or 0, 7,
+    "refused-uid brew does not increment brewAttempts")
+eq(tonumber(StockPiler.Account.recipes[recoveryKey].brewSuccesses) or 0, 7,
+    "refused-uid brew does not increment brewSuccesses")
+eq(StockPiler.Account.recipes[recoveryKey].outcomes["3000904"], nil,
+    "refused-uid brew does not record the mismatched outcome")
+eq(StockPiler.Account.potions["uid:3000904"].activeRecipeKey, brillianceKey,
+    "refused-uid brew does not activate Recovery on Brilliance")
 
 if failures > 0 then
     io.stderr:write(string.format("%d/%d checks failed\n", failures, checks))

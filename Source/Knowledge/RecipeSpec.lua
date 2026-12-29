@@ -488,30 +488,12 @@ local function PruneOutcomesMismatchedToMainEffect(recipe)
             end
         end
     end
-    local function ClampInflatedCrafts()
-        local successes = 0
-        for _, oc in pairs(recipe.outcomes) do
-            if type(oc) == "table" then
-                successes = successes + (tonumber(oc.successes) or 0)
-            end
-        end
-        -- Outcome successes can exceed crafts when one brew records more than one uid.
-        -- Clamp inflated crafts left behind after a prune; do not raise crafts to the sum.
-        if successes > 0 then
-            if (tonumber(recipe.crafts) or 0) > successes then
-                recipe.crafts = successes
-            end
-            if (tonumber(recipe.brewSuccesses) or 0) > successes then
-                recipe.brewSuccesses = successes
-            end
-        end
-    end
     if mainEffectId <= 0 then
-        ClampInflatedCrafts()
         return 0
     end
     local recipeKey = tostring(recipe.recipeSpecKey or "")
     local pruned = 0
+    local prunedSuccesses = 0
     local drop = {}
     for uidKey in pairs(recipe.outcomes) do
         local eid = PotionEffectIdForUid(uidKey)
@@ -521,6 +503,10 @@ local function PruneOutcomesMismatchedToMainEffect(recipe)
     end
     for i = 1, #drop do
         local uidKey = drop[i]
+        local oc = recipe.outcomes[uidKey]
+        if type(oc) == "table" then
+            prunedSuccesses = prunedSuccesses + (tonumber(oc.successes) or 0)
+        end
         recipe.outcomes[uidKey] = nil
         UnlinkPotionRecipeKey(uidKey, recipeKey)
         pruned = pruned + 1
@@ -534,7 +520,31 @@ local function PruneOutcomesMismatchedToMainEffect(recipe)
             end
         end
     end
-    ClampInflatedCrafts()
+    -- Repair crafts only when this call dropped outcomes. Lower by the dropped
+    -- successes, but not below the remaining outcome sum, and never raise.
+    if pruned > 0 then
+        local remaining = 0
+        for _, oc in pairs(recipe.outcomes) do
+            if type(oc) == "table" then
+                remaining = remaining + (tonumber(oc.successes) or 0)
+            end
+        end
+        local function lowerCount(field)
+            local current = tonumber(recipe[field]) or 0
+            local lowered = current - prunedSuccesses
+            if lowered < remaining then
+                lowered = remaining
+            end
+            if lowered < 0 then
+                lowered = 0
+            end
+            if lowered < current then
+                recipe[field] = lowered
+            end
+        end
+        lowerCount("crafts")
+        lowerCount("brewSuccesses")
+    end
     if recipe.activeOutcomeUid == nil or recipe.outputUid == nil then
         for uidKey, oc in pairs(recipe.outcomes) do
             if type(oc) == "table" then
@@ -3606,12 +3616,14 @@ function RS.StoreLearnedRecipeSpec(materials, outputs, opts)
     local goodUid = nil
     local betterCount = 0
     local volatileCount = 0
+    local rejectedMismatch = false
     for i = 1, #outputs do
         local out = outputs[i]
         local uid = tonumber(out and out.uniqueID) or 0
         local quality = OutputQuality(out)
         if uid > 0 and quality ~= "failed" then
             if PotionEffectMismatchesMain(uid, { slots = slots }, fingerprint) then
+                rejectedMismatch = true
                 if StockPiler.Debug and StockPiler.Debug.LogOp then
                     StockPiler.Debug.LogOp(
                         "recipe",
@@ -3630,7 +3642,8 @@ function RS.StoreLearnedRecipeSpec(materials, outputs, opts)
             end
         end
     end
-    if opts.failed ~= true and #outputs > 0 and next(byUid) == nil then
+    -- A success whose only uid was refused must not create a recipe or bump crafts.
+    if opts.failed ~= true and rejectedMismatch == true and next(byUid) == nil then
         return false
     end
     local producedAny = next(byUid) ~= nil
