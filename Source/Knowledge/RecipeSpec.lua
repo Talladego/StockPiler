@@ -542,8 +542,26 @@ local function PruneOutcomesMismatchedToMainEffect(recipe)
                 recipe[field] = lowered
             end
         end
+        local beforeSuccesses = tonumber(recipe.brewSuccesses) or 0
         lowerCount("crafts")
         lowerCount("brewSuccesses")
+        local afterSuccesses = tonumber(recipe.brewSuccesses) or 0
+        local successDrop = beforeSuccesses - afterSuccesses
+        if successDrop > 0 then
+            local attempts = tonumber(recipe.brewAttempts) or 0
+            local failures = tonumber(recipe.brewFailures) or 0
+            local loweredAttempts = attempts - successDrop
+            local minAttempts = afterSuccesses + failures
+            if loweredAttempts < minAttempts then
+                loweredAttempts = minAttempts
+            end
+            if loweredAttempts < 0 then
+                loweredAttempts = 0
+            end
+            if loweredAttempts < attempts then
+                recipe.brewAttempts = loweredAttempts
+            end
+        end
     end
     if recipe.activeOutcomeUid == nil or recipe.outputUid == nil then
         for uidKey, oc in pairs(recipe.outcomes) do

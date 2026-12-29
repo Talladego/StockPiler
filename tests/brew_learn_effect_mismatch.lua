@@ -462,6 +462,7 @@ StockPiler.Account.recipes[recoveryKey] = {
     },
     crafts = 11,
     brewSuccesses = 11,
+    brewAttempts = 11,
     outputUid = 3000904,
     activeOutcomeUid = 3000904,
 }
@@ -471,6 +472,7 @@ check(type(repaired) == "table", "Recovery recipe survives prune")
 eq(repaired.outcomes["3000904"], nil, "prune drops the Brilliance outcome")
 eq(tonumber(repaired.crafts) or 0, 10, "prune lowers crafts by the dropped outcome successes")
 eq(tonumber(repaired.brewSuccesses) or 0, 10, "prune lowers brewSuccesses by the dropped outcome successes")
+eq(tonumber(repaired.brewAttempts) or 0, 10, "prune lowers brewAttempts with brewSuccesses")
 eq(tonumber(repaired.outputUid) or 0, 3000209, "prune restores Recovery outputUid")
 
 reset_learn()
@@ -482,6 +484,7 @@ StockPiler.Account.recipes[recoveryKey] = {
     },
     crafts = 15,
     brewSuccesses = 15,
+    brewAttempts = 15,
     outputUid = 3000209,
     activeOutcomeUid = 3000209,
 }
@@ -490,6 +493,50 @@ repaired = StockPiler.Account.recipes[recoveryKey]
 eq(tonumber(repaired and repaired.crafts) or 0, 15, "validate does not clamp crafts when prune drops nothing")
 eq(tonumber(repaired and repaired.brewSuccesses) or 0, 15,
     "validate does not clamp brewSuccesses when prune drops nothing")
+eq(tonumber(repaired and repaired.brewAttempts) or 0, 15,
+    "validate does not clamp brewAttempts when prune drops nothing")
+
+----------------------------------------------------------------
+-- Inflated crafts with no mismatched outcome stay put across load and store.
+----------------------------------------------------------------
+reset_learn()
+StockPiler.Account.recipes[recoveryKey] = {
+    recipeSpecKey = recoveryKey,
+    slots = RS.MaterialsToSpecSlots(recoveryMats),
+    outcomes = {
+        ["3000209"] = { successes = 10, quality = "good" },
+    },
+    crafts = 15,
+    brewSuccesses = 15,
+    brewAttempts = 15,
+    outputUid = 3000209,
+    activeOutcomeUid = 3000209,
+}
+RS.ValidateAndRepairSavedRecipes()
+repaired = StockPiler.Account.recipes[recoveryKey]
+eq(tonumber(repaired and repaired.crafts) or 0, 15,
+    "load/validate leaves crafts above outcome successes when nothing is pruned")
+eq(tonumber(repaired and repaired.brewSuccesses) or 0, 15,
+    "load/validate leaves brewSuccesses above outcome successes when nothing is pruned")
+eq(tonumber(repaired and repaired.brewAttempts) or 0, 15,
+    "load/validate leaves brewAttempts when nothing is pruned")
+eq(RS.StoreLearnedRecipeSpec(recoveryMats, {
+    {
+        uniqueID = 3000209,
+        name = "Draught of Recovery",
+        lastDelta = 1,
+        itemData = potion(3000209, "Draught of Recovery", "heal"),
+    },
+}, {}), true, "matching Recovery store succeeds on the inflated recipe")
+repaired = StockPiler.Account.recipes[recoveryKey]
+eq(tonumber(repaired and repaired.crafts) or 0, 16,
+    "store increments crafts and does not clamp the older surplus")
+eq(tonumber(repaired and repaired.brewSuccesses) or 0, 16,
+    "store increments brewSuccesses and does not clamp the older surplus")
+eq(tonumber(repaired and repaired.brewAttempts) or 0, 16,
+    "store increments brewAttempts and does not clamp the older surplus")
+eq(tonumber(repaired and repaired.outcomes["3000209"] and repaired.outcomes["3000209"].successes) or 0, 11,
+    "matching store records one more Recovery success")
 
 ----------------------------------------------------------------
 -- A success whose only uid was refused by the store gate does not bump crafts.
